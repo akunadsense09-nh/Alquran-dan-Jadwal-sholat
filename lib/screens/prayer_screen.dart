@@ -45,10 +45,22 @@ class _PrayerScreenState extends State<PrayerScreen> {
   Future<void> _updateFromGps() async {
     setState(() => _loadingGps = true);
     try {
-      final perm = await Geolocator.checkPermission();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Layanan GPS mati. Menggunakan lokasi tersimpan.')),
+          );
+        }
+        return;
+      }
+
+      var perm = await Geolocator.checkPermission();
+      if (perm == LocationPermission.denied) {
+        perm = await Geolocator.requestPermission();
+      }
       final granted = perm == LocationPermission.always ||
-          perm == LocationPermission.whileInUse ||
-          (await Geolocator.requestPermission()) == LocationPermission.whileInUse;
+          perm == LocationPermission.whileInUse;
 
       if (!granted) {
         if (mounted) {
@@ -59,12 +71,19 @@ class _PrayerScreenState extends State<PrayerScreen> {
         return;
       }
 
-      final pos = await Geolocator.getCurrentPosition(desiredAccuracy: LocationAccuracy.medium);
-      String cityName = '${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)}';
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
+      );
+      String cityName =
+          '${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)}';
       try {
         final marks = await placemarkFromCoordinates(pos.latitude, pos.longitude);
         if (marks.isNotEmpty) {
-          cityName = marks.first.locality ?? marks.first.subAdministrativeArea ?? cityName;
+          cityName = marks.first.locality ??
+              marks.first.subAdministrativeArea ??
+              cityName;
         }
       } catch (_) {}
 
@@ -98,7 +117,11 @@ class _PrayerScreenState extends State<PrayerScreen> {
         actions: [
           IconButton(
             icon: _loadingGps
-                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
                 : const Icon(Icons.my_location),
             tooltip: 'Perbarui lokasi GPS',
             onPressed: _loadingGps ? null : _updateFromGps,
@@ -124,18 +147,27 @@ class _PrayerScreenState extends State<PrayerScreen> {
           ),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Text('Switch kanan: Mazhab Ashar (OFF = Syafi\'i, ON = Hanafi)', style: TextStyle(fontSize: 12)),
+            child: Text(
+              'Switch kanan: Mazhab Ashar (OFF = Syafi\'i, ON = Hanafi)',
+              style: TextStyle(fontSize: 12),
+            ),
           ),
           const SizedBox(height: 8),
-          ...rows.map((r) => Card(
-                child: ListTile(
-                  title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  trailing: Text(
-                    r.time,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.emerald),
+          ...rows.map(
+            (r) => Card(
+              child: ListTile(
+                title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                trailing: Text(
+                  r.time,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.emerald,
                   ),
                 ),
-              )),
+              ),
+            ),
+          ),
         ],
       ),
     );
