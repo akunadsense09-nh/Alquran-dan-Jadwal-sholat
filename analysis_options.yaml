@@ -18,7 +18,6 @@ analyzer:
 
 linter:
   rules:
-    deprecated_member_use: false
     avoid_print: true
     prefer_const_constructors: true
     prefer_const_declarations: true
