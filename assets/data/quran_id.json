@@ -1,0 +1,127 @@
+import json
+import os
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+
+OUT_PATH = os.path.join("assets", "data", "quran_id.json")
+BASE_URL = "https://api.quran.gading.dev/surah"
+EXPECTED_SURAHS = 114
+EXPECTED_AYAHS = 6236
+
+
+def fetch_json(url: str, retries: int = 3, timeout: int = 30) -> dict:
+    last_err: Exception | None = None
+    for attempt in range(1, retries + 1):
+        try:
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "NurQalbuBuilder/1.0 (+id.nurqalbu.app)"},
+            )
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read().decode("utf-8")
+                return json.loads(raw)
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            last_err = exc
+            if attempt < retries:
+                time.sleep(1.5 * attempt)
+    raise RuntimeError(f"Gagal mengambil {url} setelah {retries} percobaan: {last_err}")
+
+
+def validate_surahs(surahs: list[dict]) -> int:
+    if not isinstance(surahs, list) or len(surahs) != EXPECTED_SURAHS:
+        raise ValueError(f"Jumlah surat {len(surahs)} (harus {EXPECTED_SURAHS})")
+
+    total_ayahs = 0
+    for expected_num, surah in enumerate(surahs, start=1):
+        if surah.get("number") != expected_num:
+            raise ValueError(f"Nomor surat tidak sesuai di indeks {expected_num}")
+
+        ayahs = surah.get("ayahs")
+        if not isinstance(ayahs, list) or len(ayahs) != surah.get("ayahCount"):
+            raise ValueError(f"Surat {expected_num}: jumlah ayat tidak cocok dengan ayahCount")
+
+        for expected_ayah, ayah in enumerate(ayahs, start=1):
+            if ayah.get("ayah") != expected_ayah:
+                raise ValueError(f"Surat {expected_num}: nomor ayat tidak berurutan di {expected_ayah}")
+            ar = (ayah.get("ar") or "").strip()
+            tr = (ayah.get("id") or "").strip()
+            if not ar or not tr:
+                raise ValueError(f"Surat {expected_num} ayat {expected_ayah}: teks Arab/Indonesia kosong")
+
+        total_ayahs += len(ayahs)
+
+    if total_ayahs != EXPECTED_AYAHS:
+        raise ValueError(f"Total ayat {total_ayahs} (harus {EXPECTED_AYAHS})")
+
+    return total_ayahs
+
+
+def write_atomic_json(path: str, payload: list[dict]) -> None:
+    out_dir = os.path.dirname(path)
+    os.makedirs(out_dir, exist_ok=True)
+    fd, tmp_path = tempfile.mkstemp(dir=out_dir, prefix=".quran_id_", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
+        os.replace(tmp_path, path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+
+def main() -> None:
+    surahs_out: list[dict] = []
+
+    for surah_num in range(1, EXPECTED_SURAHS + 1):
+        response = fetch_json(f"{BASE_URL}/{surah_num}")
+        data = response.get("data")
+        if not isinstance(data, dict):
+            raise ValueError(f"Format respons tidak valid pada surat {surah_num}")
+
+        name_obj = data.get("name") or {}
+        translit_obj = name_obj.get("transliteration") or {}
+        translation_obj = name_obj.get("translation") or {}
+        revelation_obj = data.get("revelation") or {}
+        verses = data.get("verses") or []
+
+        ayahs_out = []
+        for verse in verses:
+            num_obj = verse.get("number") or {}
+            meta_obj = verse.get("meta") or {}
+            text_obj = verse.get("text") or {}
+            trans_obj = verse.get("translation") or {}
+
+            ayahs_out.append({
+                "ayah": int(num_obj.get("inSurah", 0)),
+                "juz": int(meta_obj.get("juz", 1)),
+                "ar": str(text_obj.get("arab", "")).strip(),
+                "id": str(trans_obj.get("id", "")).strip(),
+            })
+
+        surahs_out.append({
+            "number": int(data.get("number", surah_num)),
+            "nameArabic": str(name_obj.get("short", "")).strip(),
+            "nameLatin": str(translit_obj.get("id", "")).strip(),
+            "translationId": str(translation_obj.get("id", "")).strip(),
+            "revelationType": str(revelation_obj.get("id", "")).strip(),
+            "ayahCount": int(data.get("numberOfVerses", len(ayahs_out))),
+            "ayahs": ayahs_out,
+        })
+        print(f"[{surah_num:3d}/114] OK - {len(ayahs_out)} ayat")
+
+    total_ayahs = validate_surahs(surahs_out)
+    write_atomic_json(OUT_PATH, surahs_out)
+    size_kb = os.path.getsize(OUT_PATH) / 1024
+    print(f"PASS: 114 surat, {total_ayahs} ayat -> {OUT_PATH} ({size_kb:.1f} KB)")
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        print(f"FAIL: {exc}", file=sys.stderr)
+        sys.exit(1)
