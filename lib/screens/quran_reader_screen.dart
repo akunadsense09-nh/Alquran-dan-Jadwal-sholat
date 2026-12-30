@@ -123,7 +123,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                   children: [
                                     IconButton(
                                       icon: Icon(
-                                        isBookmarked ? Icons.bookmark : Icons.bookmark_border,
+                                        isBookmarked
+                                            ? Icons.bookmark
+                                            : Icons.bookmark_border,
                                         color: AppTheme.goldAccent,
                                       ),
                                       onPressed: () => _toggleBookmark(a),
@@ -132,11 +134,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                       icon: const Icon(Icons.flag_outlined),
                                       tooltip: 'Tandai terakhir dibaca',
                                       onPressed: () async {
-                                        await PrefsService.setLastRead(_surahNumber, a.ayahNumber);
+                                        await PrefsService.setLastRead(
+                                          _surahNumber,
+                                          a.ayahNumber,
+                                        );
                                         if (!mounted) return;
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(
-                                            content: Text('Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}'),
+                                            content: Text(
+                                              'Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}',
+                                            ),
                                           ),
                                         );
                                       },
@@ -146,11 +153,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                       onPressed: () {
                                         Clipboard.setData(
                                           ClipboardData(
-                                            text: '${a.textArabic}\n\n${a.translationId} (QS $_surahNumber:${a.ayahNumber})',
+                                            text:
+                                                '${a.textArabic}\n\n${a.translationId} (QS $_surahNumber:${a.ayahNumber})',
                                           ),
                                         );
                                         ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('Ayat dan terjemahan disalin')),
+                                          const SnackBar(
+                                            content: Text(
+                                              'Ayat dan terjemahan disalin',
+                                            ),
+                                          ),
                                         );
                                       },
                                     ),
@@ -163,10 +175,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                               a.textArabic,
                               textAlign: TextAlign.right,
                               textDirection: TextDirection.rtl,
-                              style: TextStyle(fontSize: _arabicSize, height: 1.9, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                fontSize: _arabicSize,
+                                height: 1.9,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                             const SizedBox(height: 10),
-                            Text(a.translationId, style: TextStyle(fontSize: _transSize, height: 1.5)),
+                            Text(
+                              a.translationId,
+                              style: TextStyle(fontSize: _transSize, height: 1.5),
+                            ),
                           ],
                         ),
                       );
@@ -174,7 +193,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   color: Theme.of(context).cardTheme.color,
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
