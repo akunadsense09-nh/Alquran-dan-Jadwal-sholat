@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -947,11 +948,12 @@ class _QuranReaderScreenState extends State<_QuranReaderScreen> {
           IconButton(
             icon: const Icon(Icons.format_size),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               final nextAr = _arabicSize >= 38 ? 24.0 : _arabicSize + 4.0;
               await PrefsService.setArabicFontSize(nextAr);
               if (!mounted) return;
               setState(() => _arabicSize = nextAr);
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ukuran huruf Arab: ${nextAr.toInt()}pt')));
+              messenger.showSnackBar(SnackBar(content: Text('Ukuran huruf Arab: ${nextAr.toInt()}pt')));
             },
           ),
         ],
@@ -991,16 +993,18 @@ class _QuranReaderScreenState extends State<_QuranReaderScreen> {
                                     IconButton(
                                       icon: const Icon(Icons.flag_outlined),
                                       onPressed: () async {
+                                        final messenger = ScaffoldMessenger.of(context);
                                         await PrefsService.setLastRead(_surahNumber, a.ayahNumber);
                                         if (!mounted) return;
-                                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}')));
+                                        messenger.showSnackBar(SnackBar(content: Text('Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}')));
                                       },
                                     ),
                                     IconButton(
                                       icon: const Icon(Icons.copy),
                                       onPressed: () {
+                                        final messenger = ScaffoldMessenger.of(context);
                                         Clipboard.setData(ClipboardData(text: '${a.textArabic}\n\n${a.translationId} (QS $_surahNumber:${a.ayahNumber})'));
-                                        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Ayat dan terjemahan disalin')));
+                                        messenger.showSnackBar(const SnackBar(content: Text('Ayat dan terjemahan disalin')));
                                       },
                                     ),
                                   ],
@@ -1008,7 +1012,7 @@ class _QuranReaderScreenState extends State<_QuranReaderScreen> {
                               ],
                             ),
                             const SizedBox(height: 8),
-                            Text(a.textArabic, textAlign: TextAlign.right, textDirection: TextDirection.rtl, style: TextStyle(fontSize: _arabicSize, height: 1.9, fontWeight: FontWeight.w500)),
+                            Text(a.textArabic, textAlign: TextAlign.right, textDirection: ui.TextDirection.rtl, style: TextStyle(fontSize: _arabicSize, height: 1.9, fontWeight: FontWeight.w500)),
                             const SizedBox(height: 10),
                             Text(a.translationId, style: TextStyle(fontSize: _transSize, height: 1.5)),
                           ],
@@ -1096,10 +1100,11 @@ class _PrayerScreenState extends State<_PrayerScreen> {
   Future<void> _updateFromGps() async {
     setState(() => _loadingGps = true);
     try {
+      final messenger = ScaffoldMessenger.of(context);
       final serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Layanan GPS mati. Menggunakan lokasi tersimpan.')));
+          messenger.showSnackBar(const SnackBar(content: Text('Layanan GPS mati. Menggunakan lokasi tersimpan.')));
         }
         return;
       }
@@ -1110,7 +1115,7 @@ class _PrayerScreenState extends State<_PrayerScreen> {
       final granted = perm == LocationPermission.always || perm == LocationPermission.whileInUse;
       if (!granted) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Izin lokasi ditolak. Menggunakan lokasi tersimpan.')));
+          messenger.showSnackBar(const SnackBar(content: Text('Izin lokasi ditolak. Menggunakan lokasi tersimpan.')));
         }
         return;
       }
