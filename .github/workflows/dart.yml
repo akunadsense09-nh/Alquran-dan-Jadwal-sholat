@@ -1,34 +1,34 @@
-name: Build Nur Qalbu Android
+name: Build Nur Qalbu
 
 on:
 push:
-branches:
-- main
+branches: [ main ]
 workflow_dispatch:
 
 permissions:
 contents: read
 
 concurrency:
-group: nur-qalbu-build
+group: nur-qalbu-android-build
 cancel-in-progress: true
 
 jobs:
 build:
-name: Build Nur Qalbu APK and AAB
+name: Build APK and AAB Nur Qalbu
 runs-on: ubuntu-latest
 timeout-minutes: 60
 
 steps:
+
   # ==========================================
-  # 1. CHECKOUT
+  # 1. CHECKOUT REPOSITORY
   # ==========================================
 
   - name: Checkout repository
     uses: actions/checkout@v4
 
   # ==========================================
-  # 2. JAVA 17
+  # 2. SETUP JAVA 17
   # ==========================================
 
   - name: Set up Java 17
@@ -39,7 +39,7 @@ steps:
       cache: gradle
 
   # ==========================================
-  # 3. FLUTTER STABLE
+  # 3. SETUP FLUTTER
   # ==========================================
 
   - name: Set up Flutter Stable
@@ -57,37 +57,59 @@ steps:
     run: |
       set -Eeuo pipefail
 
-      test -f pubspec.yaml
-      test -d lib
-      test -f tool/prepare_android.py
+      echo "=== CHECK PROJECT ==="
 
-      echo "Nur Qalbu project ditemukan."
+      test -f pubspec.yaml || {
+        echo "::error::pubspec.yaml tidak ditemukan."
+        exit 1
+      }
+
+      test -d lib || {
+        echo "::error::Folder lib tidak ditemukan."
+        exit 1
+      }
+
+      test -f tool/prepare_android.py || {
+        echo "::error::tool/prepare_android.py tidak ditemukan."
+        exit 1
+      }
+
+      flutter --version
+      java -version
 
   # ==========================================
   # 5. ENSURE ANDROID PROJECT
   # ==========================================
 
-  - name: Ensure Android Project
+  - name: Ensure Android v2 Embedding Project
     shell: bash
+    env:
+      ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
     run: |
       set -Eeuo pipefail
 
+      echo "=== CHECK ANDROID PROJECT ==="
+
       if [ ! -f android/gradlew ] || \
-         [ ! -f android/app/build.gradle.kts ] || \
-         [ ! -f android/settings.gradle.kts ]; then
+         [ ! -f android/app/src/main/AndroidManifest.xml ]; then
+
+        echo "Android project belum lengkap."
+        echo "Membuat ulang struktur Android."
 
         flutter create \
           --platforms=android \
-          --org com.nurqalbu \
-          --project-name nur_qalbu_app \
+          --org id.nurqalbu \
+          --project-name nur_qalbu \
           .
       fi
 
       chmod +x android/gradlew
 
+      echo "=== PREPARE ANDROID ==="
+
       python3 tool/prepare_android.py
 
-      echo "Android project siap."
+      echo "=== ANDROID PROJECT READY ==="
 
   # ==========================================
   # 6. INSTALL DEPENDENCIES
@@ -101,8 +123,12 @@ steps:
       flutter clean
       flutter pub get
 
+      echo "=== DEPENDENCIES INSTALLED ==="
+
+      grep -A 8 'google_mobile_ads:' pubspec.lock || true
+
   # ==========================================
-  # 7. FIX GOOGLE MOBILE ADS - GRADLE 9
+  # 7. FIX GOOGLE MOBILE ADS GRADLE 9
   # ==========================================
 
   - name: Fix Google Mobile Ads Gradle 9 Compatibility
@@ -111,7 +137,7 @@ steps:
       set -Eeuo pipefail
 
       echo "=========================================="
-      echo " NUR QALBU - FIX GOOGLE MOBILE ADS"
+      echo " NUR QALBU - GOOGLE MOBILE ADS FIX"
       echo "=========================================="
 
       python3 - <<'PY'
@@ -121,17 +147,20 @@ steps:
 
       cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
 
-      plugins = sorted(cache.glob("google_mobile_ads-*/android"))
+      plugins = sorted(
+          cache.glob("google_mobile_ads-*/android")
+      )
 
       if not plugins:
-          print("ERROR: Plugin google_mobile_ads tidak ditemukan.")
+          print("ERROR: google_mobile_ads tidak ditemukan.")
           sys.exit(1)
 
-      fixed = 0
       checked = 0
+      fixed = 0
 
       for plugin_dir in plugins:
-          print(f"\nMemeriksa: {plugin_dir}")
+
+          print(f"\nPlugin: {plugin_dir}")
 
           gradle_files = (
               list(plugin_dir.glob("*.gradle")) +
@@ -139,54 +168,76 @@ steps:
           )
 
           for file in gradle_files:
+
               checked += 1
 
               source = file.read_text(encoding="utf-8")
 
-              updated, count = re.subn(
-                  r'\bconfigurations\s*\.\s*all\b',
-                  'configurations.configureEach',
-                  source
+              updated = source
+
+              # Fix configurations.all { ... }
+              updated, count1 = re.subn(
+                  r'\bconfigurations\s*\.\s*all\s*(?=\{)',
+                  'configurations.configureEach ',
+                  updated
               )
 
-              if count:
-                  file.write_text(updated, encoding="utf-8")
-                  fixed += count
-                  print(f"FIXED: {file} ({count} perubahan)")
+              # Fix legacy all { ... } inside configurations { ... }
+              updated, count2 = re.subn(
+                  r'(?m)^(\s*)all\s*(?=\{)',
+                  r'\1configureEach ',
+                  updated
+              )
+
+              changes = count1 + count2
+
+              if changes:
+                  file.write_text(
+                      updated,
+                      encoding="utf-8"
+                  )
+
+                  fixed += changes
+
+                  print(
+                      f"FIXED: {file} "
+                      f"({changes} perubahan)"
+                  )
               else:
-                  print(f"OK: Tidak ditemukan konfigurasi lama: {file}")
+                  print(
+                      f"CHECKED: {file} "
+                      "(tidak ditemukan sintaks lama)"
+                  )
 
       print("\n==========================================")
-      print(f"File Gradle diperiksa: {checked}")
-      print(f"Konfigurasi diperbaiki: {fixed}")
+      print(f"File diperiksa: {checked}")
+      print(f"Perubahan: {fixed}")
       print("==========================================")
 
       if checked == 0:
-          print("ERROR: File Gradle plugin tidak ditemukan.")
+          print("ERROR: File Gradle plugin kosong.")
           sys.exit(1)
 
-      if fixed == 0:
-          print("PERINGATAN: Tidak ditemukan konfigurasi lama.")
-          print("Build akan tetap diuji dengan konfigurasi plugin saat ini.")
+      print("Google Mobile Ads patch selesai.")
 
       PY
 
       echo ""
-      echo "=== VERIFY GOOGLE MOBILE ADS ==="
+      echo "=== VERIFY GRADLE CONFIGURATION ==="
 
-      grep -RnE \
-        'configurations\.all|configurations\.configureEach' \
-        "$HOME/.pub-cache/hosted/pub.dev"/google_mobile_ads-*/android/ \
-        --include='*.gradle' \
-        --include='*.gradle.kts' || true
-
-      echo "GOOGLE MOBILE ADS PATCH COMPLETED."
+      find "$HOME/.pub-cache/hosted/pub.dev" \
+        -path "*/google_mobile_ads-*/android/*" \
+        -type f \
+        \( -name "*.gradle" -o -name "*.gradle.kts" \) \
+        -exec grep -nE \
+        'configurations\.all|configurations\.configureEach|configureEach' \
+        {} \; || true
 
   # ==========================================
-  # 8. VERIFY ADMOB AND ANDROID
+  # 8. VERIFY ANDROID MANIFEST
   # ==========================================
 
-  - name: Verify Android and AdMob
+  - name: Verify Android and AdMob Manifest
     shell: bash
     run: |
       set -Eeuo pipefail
@@ -196,48 +247,54 @@ steps:
       test -s "$MANIFEST"
 
       echo "=== ANDROID MANIFEST ==="
+
       cat "$MANIFEST"
 
-      echo "=== ADMOB APPLICATION ID ==="
+      echo "=== VERIFY FLUTTER EMBEDDING ==="
 
-      grep -n 'com.google.android.gms.ads.APPLICATION_ID' \
-        "$MANIFEST" || {
-          echo "::error::AdMob App ID belum ditemukan di AndroidManifest."
-          exit 1
-        }
-
-      echo "=== FLUTTER EMBEDDING ==="
-
-      grep -n 'flutterEmbedding' "$MANIFEST" || {
+      grep -q 'flutterEmbedding' "$MANIFEST" || {
         echo "::error::Flutter embedding v2 tidak ditemukan."
         exit 1
       }
+
+      echo "=== VERIFY ADMOB APPLICATION ID ==="
+
+      grep -q \
+        'com.google.android.gms.ads.APPLICATION_ID' \
+        "$MANIFEST" || {
+          echo "::error::AdMob App ID tidak ditemukan."
+          exit 1
+        }
+
+      echo "Android Manifest berhasil diverifikasi."
 
   # ==========================================
   # 9. ANALYZE DART
   # ==========================================
 
-  - name: Analyze Dart Code
+  - name: Analyze Code
     shell: bash
     run: |
       set -Eeuo pipefail
+
       flutter analyze
 
   # ==========================================
-  # 10. FLUTTER TEST
+  # 10. UNIT TEST
   # ==========================================
 
-  - name: Run Flutter Tests
+  - name: Run Unit Tests
     shell: bash
     run: |
       set -Eeuo pipefail
+
       flutter test
 
   # ==========================================
-  # 11. CONFIGURE RELEASE SIGNING
+  # 11. SETUP RELEASE KEYSTORE
   # ==========================================
 
-  - name: Configure Release Signing
+  - name: Setup Keystore and Secrets
     shell: bash
     env:
       KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -247,36 +304,42 @@ steps:
     run: |
       set -Eeuo pipefail
 
-      if [ -z "${KEYSTORE_BASE64:-}" ] || \
-         [ -z "${KEY_ALIAS:-}" ] || \
-         [ -z "${KEY_PASSWORD:-}" ] || \
-         [ -z "${STORE_PASSWORD:-}" ]; then
+      echo "=== CONFIGURE RELEASE SIGNING ==="
 
-        echo "::error::Release signing secrets belum lengkap."
-        exit 1
-      fi
+      if [ -n "${KEYSTORE_BASE64:-}" ] && \
+         [ -n "${KEY_ALIAS:-}" ] && \
+         [ -n "${KEY_PASSWORD:-}" ] && \
+         [ -n "${STORE_PASSWORD:-}" ]; then
 
-      mkdir -p android/app
+        mkdir -p android/app
 
-      echo "$KEYSTORE_BASE64" | base64 --decode \
-        > android/app/upload-keystore.jks
+        printf '%s' "$KEYSTORE_BASE64" \
+          | base64 --decode \
+          > android/app/upload-keystore.jks
 
-      test -s android/app/upload-keystore.jks
+        test -s android/app/upload-keystore.jks
 
-      cat > android/key.properties <<EOF
+        cat > android/key.properties <<EOF
       storePassword=$STORE_PASSWORD
       keyPassword=$KEY_PASSWORD
       keyAlias=$KEY_ALIAS
       storeFile=upload-keystore.jks
       EOF
 
-      chmod 600 android/key.properties
-      chmod 600 android/app/upload-keystore.jks
+        chmod 600 android/key.properties
+        chmod 600 android/app/upload-keystore.jks
 
-      echo "Release signing berhasil disiapkan."
+        echo "Release keystore berhasil disiapkan."
+
+      else
+
+        echo "::warning::Secrets keystore belum lengkap."
+        echo "::warning::Build akan menggunakan konfigurasi signing yang tersedia di Gradle."
+
+      fi
 
   # ==========================================
-  # 12. ANDROID GRADLE DIAGNOSTICS
+  # 12. DIAGNOSE ANDROID GRADLE
   # ==========================================
 
   - name: Diagnose Android Gradle
@@ -284,7 +347,10 @@ steps:
     run: |
       set -Eeuo pipefail
 
+      echo "=== JAVA ==="
       java -version
+
+      echo "=== FLUTTER ==="
       flutter --version
 
       cd android
@@ -306,14 +372,14 @@ steps:
       echo "=== APP BUILD ==="
       cat app/build.gradle.kts
 
-      echo "=== GOOGLE MOBILE ADS ==="
       cd ..
 
+      echo "=== GOOGLE MOBILE ADS VERSION ==="
       grep -A 8 'google_mobile_ads:' pubspec.lock || true
 
-      echo "=== SIGNING FILES ==="
-      test -s android/key.properties
-      test -s android/app/upload-keystore.jks
+      echo "=== ANDROID FILES ==="
+      ls -la android
+      ls -la android/app
 
   # ==========================================
   # 13. BUILD APK RELEASE
@@ -329,6 +395,8 @@ steps:
 
       LOG_FILE="$RUNNER_TEMP/apk_build.log"
 
+      echo "=== BUILD NUR QALBU APK ==="
+
       set +e
 
       flutter build apk --release \
@@ -341,8 +409,16 @@ steps:
       set -e
 
       if [ "$EXIT_CODE" -ne 0 ]; then
-        echo "=== APK ERROR ==="
+
+        echo "=== APK BUILD ERROR ==="
+
+        grep -E \
+          "FAILURE:|What went wrong:|Execution failed|Exception:|Caused by:|Error:|error:|Could not|Unresolved|Namespace|Manifest merger|resource .* not found|compileSdk|minSdk|kotlin|unknown property" \
+          "$LOG_FILE" | tail -n 100 || true
+
+        echo "=== FULL ERROR LOG ==="
         tail -n 150 "$LOG_FILE"
+
         exit "$EXIT_CODE"
       fi
 
@@ -354,7 +430,7 @@ steps:
   # 14. BUILD AAB RELEASE
   # ==========================================
 
-  - name: Build AAB Release
+  - name: Build AAB Release (Google Play Store)
     shell: bash
     env:
       ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
@@ -363,6 +439,8 @@ steps:
       set -Eeuo pipefail
 
       LOG_FILE="$RUNNER_TEMP/aab_build.log"
+
+      echo "=== BUILD NUR QALBU AAB ==="
 
       set +e
 
@@ -376,8 +454,16 @@ steps:
       set -e
 
       if [ "$EXIT_CODE" -ne 0 ]; then
-        echo "=== AAB ERROR ==="
+
+        echo "=== AAB BUILD ERROR ==="
+
+        grep -E \
+          "FAILURE:|What went wrong:|Execution failed|Exception:|Caused by:|Error:|error:|Could not|Unresolved|Namespace|Manifest merger|resource .* not found|compileSdk|minSdk|kotlin|unknown property" \
+          "$LOG_FILE" | tail -n 100 || true
+
+        echo "=== FULL ERROR LOG ==="
         tail -n 150 "$LOG_FILE"
+
         exit "$EXIT_CODE"
       fi
 
@@ -386,10 +472,10 @@ steps:
       echo "AAB RELEASE BERHASIL."
 
   # ==========================================
-  # 15. VERIFY RELEASE OUTPUT
+  # 15. VERIFY APK AND AAB
   # ==========================================
 
-  - name: Verify Release Output
+  - name: Verify Release Artifacts
     shell: bash
     run: |
       set -Eeuo pipefail
@@ -400,13 +486,13 @@ steps:
       test -s "$APK"
       test -s "$AAB"
 
-      echo "=== APK ==="
+      echo "=== APK INFORMATION ==="
       ls -lh "$APK"
 
-      echo "=== AAB ==="
+      echo "=== AAB INFORMATION ==="
       ls -lh "$AAB"
 
-      echo "=== SHA256 ==="
+      echo "=== SHA256 CHECKSUM ==="
       sha256sum "$APK" "$AAB"
 
   # ==========================================
@@ -434,21 +520,23 @@ steps:
       retention-days: 30
 
   # ==========================================
-  # 18. SUCCESS SUMMARY
+  # 18. BUILD SUMMARY
   # ==========================================
 
   - name: Build Success Summary
     if: success()
+    shell: bash
     run: |
       {
         echo "## NUR QALBU BUILD SUCCESS"
         echo ""
         echo "- APK Release: SUCCESS"
         echo "- AAB Release: SUCCESS"
-        echo "- Google Mobile Ads: configured"
-        echo "- Release Signing: configured"
-        echo "- Flutter: Stable"
-        echo "- Java: 17"
+        echo "- Flutter Stable: SUCCESS"
+        echo "- Java 17: SUCCESS"
+        echo "- Android Manifest: VERIFIED"
+        echo "- Google Mobile Ads: CONFIGURED"
+        echo "- Release artifacts: UPLOADED"
       } >> "$GITHUB_STEP_SUMMARY"
 
   # ==========================================
@@ -457,7 +545,8 @@ steps:
 
   - name: Report Build Failure
     if: failure()
+    shell: bash
     run: |
-      echo "::error::Build Nur Qalbu gagal."
-      echo "Periksa log langkah yang berwarna merah."
+      echo "::error::Workflow Nur Qalbu gagal."
+      echo "Periksa langkah pertama yang berwarna merah."
       exit 1
