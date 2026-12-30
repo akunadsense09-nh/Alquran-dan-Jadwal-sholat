@@ -3,7 +3,7 @@ import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:intl/intl.dart';
-import '../services/admob_service.dart';
+import '../main.dart' show AdMobService;
 import '../services/hijri_service.dart';
 import '../services/prayer_service.dart';
 import '../services/prefs_service.dart';
@@ -60,7 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _city = loc.city;
       _times = times;
       _lastRead = lastRead;
-      _hijriText = '${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear} H';
+      _hijriText = '${hijri.hDay} ${hijri.longMonthName}${hijri.hYear} H';
     });
     _updateCountdown();
   }
@@ -177,7 +177,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 title: const Text('Terakhir Dibaca'),
                 subtitle: Text(
                   _lastRead != null
-                      ? 'Surat ${_lastRead!.surah}, Ayat ${_lastRead!.ayah}'
+                      ? 'Surat ${_lastRead!.surah}, Ayat${_lastRead!.ayah}'
                       : 'Belum ada penanda ayat',
                 ),
                 trailing: const Icon(Icons.chevron_right),
@@ -249,27 +249,3 @@ class _QuickButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   const _QuickButton({required this.icon, required this.label, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Ink(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.goldAccent.withOpacity(0.35)),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: AppTheme.emerald),
-            const SizedBox(height: 6),
-            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-          ],
-        ),
-      ),
-    );
-  }
-}
