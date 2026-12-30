@@ -70,7 +70,7 @@ class _HijriScreenState extends State<HijriScreen> {
             child: Padding(
               padding: EdgeInsets.all(14),
               child: Text(
-                'Catatan: Perhitungan kalender menggunakan algoritma lokal. Penetapan resmi awal bulan (Ramadan, Syawal, Dzulhijjah) dapat berbeda sesuai rukyatul hilal dan keputusan pemerintah.',
+                'Catatan: Perhitungan kalender menggunakan algoritma lokal. Penetapan resmi awal bulan dapat berbeda sesuai rukyatul hilal dan keputusan pemerintah.',
                 style: TextStyle(fontSize: 12),
               ),
             ),
