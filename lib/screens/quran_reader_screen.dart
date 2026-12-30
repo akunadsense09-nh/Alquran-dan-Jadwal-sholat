@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/quran_database.dart';
+import '../main.dart' show AppTheme;
 import '../models/quran_models.dart';
 import '../services/prefs_service.dart';
-import '../theme/app_theme.dart';
 
 class QuranReaderScreen extends StatefulWidget {
   final int surahNumber;
@@ -71,14 +71,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           IconButton(
             icon: const Icon(Icons.format_size),
             onPressed: () async {
-              double nextAr = _arabicSize >= 38 ? 24 : _arabicSize + 4;
+              final nextAr = _arabicSize >= 38 ? 24.0 : _arabicSize + 4.0;
               await PrefsService.setArabicFontSize(nextAr);
+              if (!mounted) return;
               setState(() => _arabicSize = nextAr);
-              if (mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Ukuran huruf Arab: ${nextAr.toInt()}pt')),
-                );
-              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Ukuran huruf Arab: ${nextAr.toInt()}pt')),
+              );
             },
           ),
         ],
@@ -102,7 +101,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                         padding: const EdgeInsets.all(10),
                         decoration: isHighlighted
                             ? BoxDecoration(
-                                color: AppTheme.emerald.withOpacity(0.08),
+                                color: AppTheme.emerald.withValues(alpha: 0.08),
                                 borderRadius: BorderRadius.circular(10),
                               )
                             : null,
@@ -114,7 +113,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                               children: [
                                 Text(
                                   'Ayat ${a.ayahNumber} • Juz ${a.juz}',
-                                  style: const TextStyle(fontSize: 12, color: AppTheme.emerald, fontWeight: FontWeight.w600),
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    color: AppTheme.emerald,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                                 Row(
                                   children: [
@@ -130,18 +133,23 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                       tooltip: 'Tandai terakhir dibaca',
                                       onPressed: () async {
                                         await PrefsService.setLastRead(_surahNumber, a.ayahNumber);
-                                        if (mounted) {
-                                          ScaffoldMessenger.of(context).showSnackBar(
-                                            SnackBar(content: Text('Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}')),
-                                          );
-                                        }
+                                        if (!mounted) return;
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: Text(
+                                              'Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}',
+                                            ),
+                                          ),
+                                        );
                                       },
                                     ),
                                     IconButton(
                                       icon: const Icon(Icons.copy),
                                       onPressed: () {
                                         Clipboard.setData(
-                                          ClipboardData(text: '${a.textArabic}\n\n${a.translationId} (QS $_surahNumber:${a.ayahNumber})'),
+                                          ClipboardData(
+                                            text: '${a.textArabic}\n\n${a.translationId} (QS $_surahNumber:${a.ayahNumber})',
+                                          ),
                                         );
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           const SnackBar(content: Text('Ayat dan terjemahan disalin')),
@@ -157,7 +165,11 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                               a.textArabic,
                               textAlign: TextAlign.right,
                               textDirection: TextDirection.rtl,
-                              style: TextStyle(fontSize: _arabicSize, height: 1.9, fontWeight: FontWeight.w500),
+                              style: TextStyle(
+                                fontSize: _arabicSize,
+                                height: 1.9,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                             const SizedBox(height: 10),
                             Text(
