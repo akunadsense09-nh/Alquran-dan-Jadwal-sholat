@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 from pathlib import Path
 
 PACKAGE_NAME = "id.nurqalbu.app"
@@ -54,16 +53,13 @@ def remove_v1_embedding_files(app_src_main: Path) -> None:
             elif file_path.suffix == ".kt" and file_path.name == "MainActivity.kt":
                 file_path.unlink(missing_ok=True)
 
-        # Hapus direktori kosong setelah pembersihan
         for dir_path in sorted(base_dir.rglob("*"), reverse=True):
             if dir_path.is_dir() and not any(dir_path.iterdir()):
                 dir_path.rmdir()
 
 
 def ensure_main_activity(app_src_main: Path) -> None:
-    target = (
-        app_src_main / "kotlin" / "id" / "nurqalbu" / "app" / "MainActivity.kt"
-    )
+    target = app_src_main / "kotlin" / "id" / "nurqalbu" / "app" / "MainActivity.kt"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(MAIN_ACTIVITY_KT, encoding="utf-8")
 
@@ -71,52 +67,25 @@ def ensure_main_activity(app_src_main: Path) -> None:
 def ensure_manifest(app_src_main: Path) -> None:
     manifest_path = app_src_main / "AndroidManifest.xml"
     if not manifest_path.exists():
-        manifest_path.parent.mkdir(parents=True, exist_ok=True)
-        manifest_path.write_text(
-            f"""<manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
-
-    <application
-        android:label="Nur Qalbu"
-        android:name="${{applicationName}}"
-        android:icon="@mipmap/ic_launcher">
-        <activity
-            android:name=".MainActivity"
-            android:exported="true"
-            android:launchMode="singleTop"
-            android:taskAffinity=""
-            android:theme="@style/LaunchTheme"
-            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
-            android:hardwareAccelerated="true"
-            android:windowSoftInputMode="adjustResize">
-            <meta-data
-                android:name="io.flutter.embedding.android.NormalTheme"
-                android:resource="@style/NormalTheme" />
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <meta-data
-            android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="{ADMOB_TEST_APP_ID}" />
-
-        <meta-data
-            android:name="flutterEmbedding"
-            android:value="2" />
-    </application>
-</manifest>
-""",
-            encoding="utf-8",
-        )
         return
 
     content = manifest_path.read_text(encoding="utf-8")
 
-    # Paksa flutterEmbedding menjadi 2
+    for perm in (
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION",
+    ):
+        if perm not in content:
+            content = re.sub(
+                r"(<manifest\b[^>]*>)",
+                rf'\1\n    <uses-permission android:name="{perm}" />',
+                content,
+                count=1,
+            )
+
+    content = re.sub(r'android:label="[^"]*"', 'android:label="Nur Qalbu"', content, count=1)
+
     if re.search(r'android:name="flutterEmbedding"', content):
         content = re.sub(
             r'(<meta-data\b[^>]*android:name="flutterEmbedding"[^>]*android:value=")[^"]*(")',
@@ -127,7 +96,6 @@ def ensure_manifest(app_src_main: Path) -> None:
         meta = '\n        <meta-data\n            android:name="flutterEmbedding"\n            android:value="2" />'
         content = re.sub(r"</application\s*>", f"{meta}\n    </application>", content, count=1)
 
-    # Pastikan AdMob APPLICATION_ID ada agar manifest merger release tidak gagal
     if "com.google.android.gms.ads.APPLICATION_ID" not in content:
         ads_meta = (
             "\n        <meta-data\n"
@@ -145,17 +113,13 @@ def ensure_gradle_namespace(android_dir: Path) -> None:
 
     if kts_path.exists():
         text = kts_path.read_text(encoding="utf-8")
-        if re.search(r'namespace\s*=\s*"[^"]+"', text):
-            text = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{PACKAGE_NAME}"', text, count=1)
-        if re.search(r'applicationId\s*=\s*"[^"]+"', text):
-            text = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{PACKAGE_NAME}"', text, count=1)
+        text = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{PACKAGE_NAME}"', text, count=1)
+        text = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{PACKAGE_NAME}"', text, count=1)
         kts_path.write_text(text, encoding="utf-8")
     elif groovy_path.exists():
         text = groovy_path.read_text(encoding="utf-8")
-        if re.search(r"namespace\s+['\"][^'\"]+['\"]", text):
-            text = re.sub(r"namespace\s+['\"][^'\"]+['\"]", f'namespace "{PACKAGE_NAME}"', text, count=1)
-        if re.search(r"applicationId\s+['\"][^'\"]+['\"]", text):
-            text = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", f'applicationId "{PACKAGE_NAME}"', text, count=1)
+        text = re.sub(r"namespace\s+['\"][^'\"]+['\"]", f'namespace "{PACKAGE_NAME}"', text, count=1)
+        text = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", f'applicationId "{PACKAGE_NAME}"', text, count=1)
         groovy_path.write_text(text, encoding="utf-8")
 
 
@@ -163,9 +127,6 @@ def main() -> int:
     repo_root = find_repo_root()
     android_dir = repo_root / "android"
     app_src_main = android_dir / "app" / "src" / "main"
-
-    if not android_dir.exists():
-        shutil.copytree(repo_root / "android", android_dir, dirs_exist_ok=True)
 
     remove_v1_embedding_files(app_src_main)
     ensure_main_activity(app_src_main)
