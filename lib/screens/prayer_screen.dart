@@ -59,9 +59,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-      final granted = perm == LocationPermission.always ||
-          perm == LocationPermission.whileInUse;
-
+      final granted = perm == LocationPermission.always || perm == LocationPermission.whileInUse;
       if (!granted) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
@@ -72,18 +70,13 @@ class _PrayerScreenState extends State<PrayerScreen> {
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-        ),
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
       );
-      String cityName =
-          '${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)}';
+      String cityName = '${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)}';
       try {
         final marks = await placemarkFromCoordinates(pos.latitude, pos.longitude);
         if (marks.isNotEmpty) {
-          cityName = marks.first.locality ??
-              marks.first.subAdministrativeArea ??
-              cityName;
+          cityName = marks.first.locality ?? marks.first.subAdministrativeArea ?? cityName;
         }
       } catch (_) {}
 
@@ -98,7 +91,6 @@ class _PrayerScreenState extends State<PrayerScreen> {
   Widget build(BuildContext context) {
     final fmt = DateFormat('HH:mm');
     final times = _times;
-
     final rows = times == null
         ? <({String name, String time})>[]
         : [
@@ -145,29 +137,16 @@ class _PrayerScreenState extends State<PrayerScreen> {
               ),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            child: Text(
-              'Switch kanan: Mazhab Ashar (OFF = Syafi\'i, ON = Hanafi)',
-              style: TextStyle(fontSize: 12),
-            ),
-          ),
           const SizedBox(height: 8),
-          ...rows.map(
-            (r) => Card(
-              child: ListTile(
-                title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                trailing: Text(
-                  r.time,
-                  style: const TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppTheme.emerald,
+          ...rows.map((r) => Card(
+                child: ListTile(
+                  title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  trailing: Text(
+                    r.time,
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.emerald),
                   ),
                 ),
-              ),
-            ),
-          ),
+              )),
         ],
       ),
     );
