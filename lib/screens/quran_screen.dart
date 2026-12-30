@@ -97,16 +97,13 @@ class _QuranScreenState extends State<QuranScreen> {
                         children: [
                           ..._filtered.map((s) => ListTile(
                                 leading: CircleAvatar(
-                                  backgroundColor: AppTheme.emerald.withOpacity(0.12),
+                                  backgroundColor: AppTheme.emerald.withValues(alpha: 0.12),
                                   foregroundColor: AppTheme.emerald,
                                   child: Text('${s.number}'),
                                 ),
                                 title: Text(s.nameLatin, style: const TextStyle(fontWeight: FontWeight.bold)),
                                 subtitle: Text('${s.translationId} • ${s.ayahCount} ayat • ${s.revelationType}'),
-                                trailing: Text(
-                                  s.nameArabic,
-                                  style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                                ),
+                                trailing: Text(s.nameArabic, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
                                 onTap: () => Navigator.push(
                                   context,
                                   MaterialPageRoute(
