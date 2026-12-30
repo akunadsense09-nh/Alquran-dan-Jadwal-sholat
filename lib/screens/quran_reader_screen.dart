@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../database/quran_database.dart';
-import '../main.dart' show AppTheme;
 import '../models/quran_models.dart';
 import '../services/prefs_service.dart';
+import '../theme/app_theme.dart';
 
 class QuranReaderScreen extends StatefulWidget {
   final int surahNumber;
@@ -136,9 +136,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                         if (!mounted) return;
                                         ScaffoldMessenger.of(context).showSnackBar(
                                           SnackBar(
-                                            content: Text(
-                                              'Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}',
-                                            ),
+                                            content: Text('Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}'),
                                           ),
                                         );
                                       },
@@ -165,17 +163,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                               a.textArabic,
                               textAlign: TextAlign.right,
                               textDirection: TextDirection.rtl,
-                              style: TextStyle(
-                                fontSize: _arabicSize,
-                                height: 1.9,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: TextStyle(fontSize: _arabicSize, height: 1.9, fontWeight: FontWeight.w500),
                             ),
                             const SizedBox(height: 10),
-                            Text(
-                              a.translationId,
-                              style: TextStyle(fontSize: _transSize, height: 1.5),
-                            ),
+                            Text(a.translationId, style: TextStyle(fontSize: _transSize, height: 1.5)),
                           ],
                         ),
                       );
