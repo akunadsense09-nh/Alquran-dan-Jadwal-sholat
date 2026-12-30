@@ -30,7 +30,9 @@ class MoreScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.share, color: AppTheme.emerald),
             title: const Text('Bagikan Aplikasi'),
-            onTap: () => Share.share('Coba aplikasi Nur Qalbu – Al-Quran dan Jadwal Sholat Offline (id.nurqalbu.app)'),
+            onTap: () => Share.share(
+              'Coba aplikasi Nur Qalbu – Al-Quran dan Jadwal Sholat Offline (id.nurqalbu.app)',
+            ),
           ),
           const ListTile(
             leading: Icon(Icons.privacy_tip_outlined, color: AppTheme.emerald),
