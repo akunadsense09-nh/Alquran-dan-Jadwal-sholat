@@ -42,15 +42,16 @@ def remove_v1_embedding_files(app_src_main: Path) -> None:
         for file_path in list(base_dir.rglob("*")):
             if not file_path.is_file():
                 continue
-            resolved = file_path.resolve()
-            if resolved == keep_activity:
+            if file_path.resolve() == keep_activity:
                 continue
 
-            if file_path.suffix == ".java":
-                content = file_path.read_text(encoding="utf-8", errors="ignore")
-                if "io.flutter.app.FlutterActivity" in content or file_path.name == "MainActivity.java":
-                    file_path.unlink(missing_ok=True)
-            elif file_path.suffix == ".kt" and file_path.name == "MainActivity.kt":
+            content = file_path.read_text(encoding="utf-8", errors="ignore")
+            if (
+                "io.flutter.app.FlutterActivity" in content
+                or "FlutterMain" in content
+                or file_path.name == "MainActivity.java"
+                or file_path.name == "MainActivity.kt"
+            ):
                 file_path.unlink(missing_ok=True)
 
         for dir_path in sorted(base_dir.rglob("*"), reverse=True):
@@ -70,6 +71,13 @@ def ensure_manifest(app_src_main: Path) -> None:
         return
 
     content = manifest_path.read_text(encoding="utf-8")
+
+    # Hapus meta-data v1 lama jika ada
+    content = re.sub(
+        r'<meta-data[^>]*android:name="io\.flutter\.app\.android\.FdManaged[^"]*"[^>]*/>\s*',
+        "",
+        content,
+    )
 
     for perm in (
         "android.permission.INTERNET",
@@ -108,19 +116,16 @@ def ensure_manifest(app_src_main: Path) -> None:
 
 
 def ensure_gradle_namespace(android_dir: Path) -> None:
-    kts_path = android_dir / "app" / "build.gradle.kts"
-    groovy_path = android_dir / "app" / "build.gradle"
-
-    if kts_path.exists():
-        text = kts_path.read_text(encoding="utf-8")
+    for rel in ("app/build.gradle.kts", "app/build.gradle"):
+        path = android_dir / rel
+        if not path.exists():
+            continue
+        text = path.read_text(encoding="utf-8")
         text = re.sub(r'namespace\s*=\s*"[^"]+"', f'namespace = "{PACKAGE_NAME}"', text, count=1)
         text = re.sub(r'applicationId\s*=\s*"[^"]+"', f'applicationId = "{PACKAGE_NAME}"', text, count=1)
-        kts_path.write_text(text, encoding="utf-8")
-    elif groovy_path.exists():
-        text = groovy_path.read_text(encoding="utf-8")
         text = re.sub(r"namespace\s+['\"][^'\"]+['\"]", f'namespace "{PACKAGE_NAME}"', text, count=1)
         text = re.sub(r"applicationId\s+['\"][^'\"]+['\"]", f'applicationId "{PACKAGE_NAME}"', text, count=1)
-        groovy_path.write_text(text, encoding="utf-8")
+        path.write_text(text, encoding="utf-8")
 
 
 def main() -> int:
@@ -132,7 +137,13 @@ def main() -> int:
     ensure_main_activity(app_src_main)
     ensure_manifest(app_src_main)
     ensure_gradle_namespace(android_dir)
+
+    manifest_path = app_src_main / "AndroidManifest.xml"
     print(f"Prepared Android v2 embedding at {android_dir}")
+    if manifest_path.exists():
+        for line in manifest_path.read_text(encoding="utf-8").splitlines():
+            if "flutterEmbedding" in line or "package=" in line:
+                print(f"MANIFEST: {line.strip()}")
     return 0
 
 
