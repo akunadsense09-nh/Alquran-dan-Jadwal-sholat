@@ -48,17 +48,32 @@ jobs:
       - name: Ensure Android v2 embedding project
         run: |
           set -euo pipefail
-          if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
+          rm -f android/settings.gradle
+          if [ ! -f "android/gradlew" ] || [ ! -f "android/app/src/main/AndroidManifest.xml" ]; then
+            rm -rf android
             flutter create --platforms=android --org id.nurqalbu --project-name nur_qalbu .
           fi
           python3 tool/prepare_android.py
+          flutter pub get
 
       - name: Build APK Release
         run: |
           set -euo pipefail
+          set +e
           flutter build apk --release \
             --dart-define=ADMOB_BANNER_ID=${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }} \
             --dart-define=ADMOB_INTERSTITIAL_ID=${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
+          EXIT_CODE=$?
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== Diagnostik Android (exit code: $EXIT_CODE) ==="
+            ls -la android android/app android/app/src/main || true
+            grep -rn "flutterEmbedding\|io\.flutter\.app\.FlutterActivity\|FlutterMain" android || true
+            flutter build apk --release --verbose \
+              --dart-define=ADMOB_BANNER_ID=${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }} \
+              --dart-define=ADMOB_INTERSTITIAL_ID=${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
+          fi
 
       - name: Build AAB Release (Google Play Store)
         run: |
@@ -78,3 +93,9 @@ jobs:
         with:
           name: nur-qalbu-aab-release
           path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Report build failure
+        if: failure()
+        run: |
+          echo "::error::Workflow Nur Qalbu gagal pada salah satu tahap. Periksa log langkah di atas untuk detailnya."
+          exit 1
