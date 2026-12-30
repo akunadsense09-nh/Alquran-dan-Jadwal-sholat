@@ -34,7 +34,6 @@ class AdMobService {
 
   static void showInterstitialIfAllowed() {
     final now = DateTime.now();
-    // Jeda minimal 3 menit antar interstitial
     if (_lastInterstitialShown != null &&
         now.difference(_lastInterstitialShown!).inMinutes < 3) {
       return;
