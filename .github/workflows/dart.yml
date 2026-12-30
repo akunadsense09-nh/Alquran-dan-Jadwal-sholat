@@ -25,13 +25,20 @@ jobs:
           cache: true
 
       - name: Install dependencies
-        run: flutter pub get
+        run: |
+          set -euo pipefail
+          rm -f pubspec.lock
+          flutter pub get
 
       - name: Analyze code
-        run: flutter analyze
+        run: |
+          set -euo pipefail
+          flutter analyze
 
       - name: Run unit tests
-        run: flutter test || echo "Belum ada unit test tambahan"
+        run: |
+          set -euo pipefail
+          flutter test
 
       - name: Setup Keystore & Secrets
         env:
@@ -40,36 +47,64 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
+          set -euo pipefail
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 --decode > android/app/upload-keystore.jks
+            if [ -z "$KEY_ALIAS" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$STORE_PASSWORD" ]; then
+              echo "::error::KEYSTORE_BASE64 terisi, tetapi KEY_ALIAS, KEY_PASSWORD, atau STORE_PASSWORD kosong."
+              exit 1
+            fi
+            echo "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > android/app/upload-keystore.jks
             cat <<EOF > android/key.properties
           storePassword=$STORE_PASSWORD
           keyPassword=$KEY_PASSWORD
           keyAlias=$KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
+            echo "Release keystore siap digunakan."
           else
-            echo "WARNING: KEYSTORE_BASE64 belum diset. Build akan menggunakan debug signing sementara."
+            echo "::warning::KEYSTORE_BASE64 belum diset. Build release akan jatuh ke debug signing sesuai konfigurasi Gradle."
           fi
 
       - name: Build APK Release
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
-        run: flutter build apk --release --dart-define=ADMOB_BANNER_ID=${{ secrets.ADMOB_BANNER_ID }} --dart-define=ADMOB_INTERSTITIAL_ID=${{ secrets.ADMOB_INTERSTITIAL_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release \
+            --dart-define=ADMOB_BANNER_ID="${ADMOB_BANNER_ID:-ca-app-pub-3940256099942544/6300978111}" \
+            --dart-define=ADMOB_INTERSTITIAL_ID="${ADMOB_INTERSTITIAL_ID:-ca-app-pub-3940256099942544/1033173712}"
 
       - name: Build AAB Release (Google Play Store)
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
-        run: flutter build appbundle --release --dart-define=ADMOB_BANNER_ID=${{ secrets.ADMOB_BANNER_ID }} --dart-define=ADMOB_INTERSTITIAL_ID=${{ secrets.ADMOB_INTERSTITIAL_ID }}
+          ADMOB_BANNER_ID: ${{ secrets.ADMOB_BANNER_ID }}
+          ADMOB_INTERSTITIAL_ID: ${{ secrets.ADMOB_INTERSTITIAL_ID }}
+        run: |
+          set -euo pipefail
+          flutter build appbundle --release \
+            --dart-define=ADMOB_BANNER_ID="${ADMOB_BANNER_ID:-ca-app-pub-3940256099942544/6300978111}" \
+            --dart-define=ADMOB_INTERSTITIAL_ID="${ADMOB_INTERSTITIAL_ID:-ca-app-pub-3940256099942544/1033173712}"
 
       - name: Upload APK Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nur-qalbu-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
 
       - name: Upload AAB Artifact
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: nur-qalbu-release-aab
           path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+
+      - name: Report build failure
+        if: failure()
+        run: |
+          echo "::error::Workflow Nur Qalbu gagal pada salah satu tahap. Periksa log langkah di atas untuk detailnya."
+          exit 1
