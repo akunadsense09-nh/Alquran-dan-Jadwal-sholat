@@ -71,11 +71,12 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           IconButton(
             icon: const Icon(Icons.format_size),
             onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
               final nextAr = _arabicSize >= 38 ? 24.0 : _arabicSize + 4.0;
               await PrefsService.setArabicFontSize(nextAr);
               if (!mounted) return;
               setState(() => _arabicSize = nextAr);
-              ScaffoldMessenger.of(context).showSnackBar(
+              messenger.showSnackBar(
                 SnackBar(content: Text('Ukuran huruf Arab: ${nextAr.toInt()}pt')),
               );
             },
@@ -134,12 +135,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                       icon: const Icon(Icons.flag_outlined),
                                       tooltip: 'Tandai terakhir dibaca',
                                       onPressed: () async {
+                                        final messenger = ScaffoldMessenger.of(context);
                                         await PrefsService.setLastRead(
                                           _surahNumber,
                                           a.ayahNumber,
                                         );
                                         if (!mounted) return;
-                                        ScaffoldMessenger.of(context).showSnackBar(
+                                        messenger.showSnackBar(
                                           SnackBar(
                                             content: Text(
                                               'Ditandai: Surat $_surahNumber Ayat ${a.ayahNumber}',
@@ -151,13 +153,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                                     IconButton(
                                       icon: const Icon(Icons.copy),
                                       onPressed: () {
+                                        final messenger = ScaffoldMessenger.of(context);
                                         Clipboard.setData(
                                           ClipboardData(
                                             text:
                                                 '${a.textArabic}\n\n${a.translationId} (QS $_surahNumber:${a.ayahNumber})',
                                           ),
                                         );
-                                        ScaffoldMessenger.of(context).showSnackBar(
+                                        messenger.showSnackBar(
                                           const SnackBar(
                                             content: Text(
                                               'Ayat dan terjemahan disalin',
