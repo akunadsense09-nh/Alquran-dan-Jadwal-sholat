@@ -45,6 +45,14 @@ jobs:
             echo "::warning::KEYSTORE_BASE64 belum diset. Build release akan jatuh ke debug signing sesuai konfigurasi Gradle."
           fi
 
+      - name: Ensure Android v2 embedding project
+        run: |
+          set -euo pipefail
+          if [ ! -f "android/app/build.gradle" ] && [ ! -f "android/app/build.gradle.kts" ]; then
+            flutter create --platforms=android --org id.nurqalbu --project-name nur_qalbu .
+          fi
+          python3 tool/prepare_android.py
+
       - name: Build APK Release
         run: |
           set -euo pipefail
