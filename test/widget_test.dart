@@ -1,6 +1,6 @@
 import 'package:adhan/adhan.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:alquran_dan_jadwal_sholat/main.dart';
+import '../lib/main.dart';
 
 void main() {
   test('AppConstants dan AppTheme memiliki nilai valid', () {
