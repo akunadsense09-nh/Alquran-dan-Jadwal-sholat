@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'theme/app_theme.dart';
 import 'screens/main_shell.dart';
+import 'theme/app_theme.dart';
 
 class NurQalbuApp extends StatefulWidget {
   const NurQalbuApp({super.key});
