@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import os
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE_NAME = "id.nurqalbu.app"
 ADMOB_TEST_APP_ID = "ca-app-pub-3940256099942544~3347511713"
+ANDROID_NS = "http://schemas.android.com/apk/res/android"
 
 MAIN_ACTIVITY_KT = """package id.nurqalbu.app
 
@@ -68,51 +70,60 @@ def ensure_main_activity(app_src_main: Path) -> None:
 def ensure_manifest(app_src_main: Path) -> None:
     manifest_path = app_src_main / "AndroidManifest.xml"
     if not manifest_path.exists():
-        return
+        raise FileNotFoundError(f"AndroidManifest.xml tidak ditemukan: {manifest_path}")
 
-    content = manifest_path.read_text(encoding="utf-8")
+    ET.register_namespace("android", ANDROID_NS)
+    tree = ET.parse(manifest_path)
+    root = tree.getroot()
 
-    # Hapus meta-data v1 lama jika ada
-    content = re.sub(
-        r'<meta-data[^>]*android:name="io\.flutter\.app\.android\.FdManaged[^"]*"[^>]*/>\s*',
-        "",
-        content,
-    )
+    name_attr = f"{{{ANDROID_NS}}}name"
+    value_attr = f"{{{ANDROID_NS}}}value"
 
-    for perm in (
+    required_perms = [
         "android.permission.INTERNET",
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION",
-    ):
-        if perm not in content:
-            content = re.sub(
-                r"(<manifest\b[^>]*>)",
-                rf'\1\n    <uses-permission android:name="{perm}" />',
-                content,
-                count=1,
+    ]
+    existing_perms = {
+        elem.attrib.get(name_attr)
+        for elem in root.findall("uses-permission")
+    }
+    for perm in required_perms:
+        if perm not in existing_perms:
+            elem = ET.Element("uses-permission", {name_attr: perm})
+            root.insert(0, elem)
+
+    app_elem = root.find("application")
+    if app_elem is None:
+        raise RuntimeError("Tag <application> tidak ditemukan di AndroidManifest.xml")
+
+    app_elem.attrib[f"{{{ANDROID_NS}}}label"] = "Nur Qalbu"
+
+    # Hapus semua meta-data flutterEmbedding lama lalu pasang ulang nilai 2
+    for meta in list(app_elem.findall("meta-data")):
+        if meta.attrib.get(name_attr) == "flutterEmbedding":
+            app_elem.remove(meta)
+
+    app_elem.append(
+        ET.Element("meta-data", {name_attr: "flutterEmbedding", value_attr: "2"})
+    )
+
+    has_ads_id = any(
+        meta.attrib.get(name_attr) == "com.google.android.gms.ads.APPLICATION_ID"
+        for meta in app_elem.findall("meta-data")
+    )
+    if not has_ads_id:
+        app_elem.append(
+            ET.Element(
+                "meta-data",
+                {
+                    name_attr: "com.google.android.gms.ads.APPLICATION_ID",
+                    value_attr: ADMOB_TEST_APP_ID,
+                },
             )
-
-    content = re.sub(r'android:label="[^"]*"', 'android:label="Nur Qalbu"', content, count=1)
-
-    if re.search(r'android:name="flutterEmbedding"', content):
-        content = re.sub(
-            r'(<meta-data\b[^>]*android:name="flutterEmbedding"[^>]*android:value=")[^"]*(")',
-            r"\g<1>2\g<2>",
-            content,
         )
-    else:
-        meta = '\n        <meta-data\n            android:name="flutterEmbedding"\n            android:value="2" />'
-        content = re.sub(r"</application\s*>", f"{meta}\n    </application>", content, count=1)
 
-    if "com.google.android.gms.ads.APPLICATION_ID" not in content:
-        ads_meta = (
-            "\n        <meta-data\n"
-            '            android:name="com.google.android.gms.ads.APPLICATION_ID"\n'
-            f'            android:value="{ADMOB_TEST_APP_ID}" />'
-        )
-        content = re.sub(r"</application\s*>", f"{ads_meta}\n    </application>", content, count=1)
-
-    manifest_path.write_text(content, encoding="utf-8")
+    tree.write(manifest_path, encoding="utf-8", xml_declaration=True)
 
 
 def ensure_gradle_namespace(android_dir: Path) -> None:
@@ -138,12 +149,11 @@ def main() -> int:
     ensure_manifest(app_src_main)
     ensure_gradle_namespace(android_dir)
 
-    manifest_path = app_src_main / "AndroidManifest.xml"
     print(f"Prepared Android v2 embedding at {android_dir}")
-    if manifest_path.exists():
-        for line in manifest_path.read_text(encoding="utf-8").splitlines():
-            if "flutterEmbedding" in line or "package=" in line:
-                print(f"MANIFEST: {line.strip()}")
+    manifest_path = app_src_main / "AndroidManifest.xml"
+    for line in manifest_path.read_text(encoding="utf-8").splitlines():
+        if "flutterEmbedding" in line or "APPLICATION_ID" in line:
+            print(f"MANIFEST: {line.strip()}")
     return 0
 
 
