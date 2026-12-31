@@ -1,8 +1,10 @@
+
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -14,17 +16,33 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 
 if (keystorePropertiesFile.exists()) {
-    keystorePropertiesFile.inputStream().use {
-        keystoreProperties.load(it)
+    keystorePropertiesFile.inputStream().use { input ->
+        keystoreProperties.load(input)
     }
 }
 
+val storeFilePath =
+    keystoreProperties.getProperty("storeFile")?.trim().orEmpty()
+
+val storePasswordValue =
+    keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
+
+val keyAliasValue =
+    keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+
+val keyPasswordValue =
+    keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
+
 val hasReleaseSigning =
-    keystorePropertiesFile.exists() &&
-    !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
-    !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
-    !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
-    !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
+    storeFilePath.isNotEmpty() &&
+    storePasswordValue.isNotEmpty() &&
+    keyAliasValue.isNotEmpty() &&
+    keyPasswordValue.isNotEmpty() &&
+    file(storeFilePath).exists()
+
+// ========================================
+// ANDROID CONFIGURATION
+// ========================================
 
 android {
     namespace = "com.nurqalbu.nur_qalbu_app"
@@ -43,35 +61,33 @@ android {
         versionName = flutter.versionName
     }
 
+    // ====================================
+    // JAVA COMPATIBILITY
+    // ====================================
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlin {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
-        }
-    }
+    // ====================================
+    // RELEASE SIGNING CONFIGURATION
+    // ====================================
 
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(
-                    keystoreProperties.getProperty("storeFile")
-                )
-
-                storePassword =
-                    keystoreProperties.getProperty("storePassword")
-
-                keyAlias =
-                    keystoreProperties.getProperty("keyAlias")
-
-                keyPassword =
-                    keystoreProperties.getProperty("keyPassword")
+                storeFile = file(storeFilePath)
+                storePassword = storePasswordValue
+                keyAlias = keyAliasValue
+                keyPassword = keyPasswordValue
             }
         }
     }
+
+    // ====================================
+    // BUILD TYPES
+    // ====================================
 
     buildTypes {
         release {
@@ -88,6 +104,20 @@ android {
         }
     }
 }
+
+// ========================================
+// KOTLIN JVM CONFIGURATION
+// ========================================
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+// ========================================
+// FLUTTER CONFIGURATION
+// ========================================
 
 flutter {
     source = "../.."
