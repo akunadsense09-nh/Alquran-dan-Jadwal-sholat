@@ -46,13 +46,13 @@ dependencies:
   hijri: ^3.0.0
 
   # Format tanggal
-  intl: ^0.19.0
+  intl: ^0.20.2
 
   # Penyimpanan pengaturan
   shared_preferences: ^2.2.3
 
   # Audio murottal
-  audioplayers: ^6.5.0
+  audioplayers: ^6.5.1
 
 dev_dependencies:
   flutter_test:
