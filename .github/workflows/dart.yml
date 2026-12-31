@@ -55,6 +55,23 @@ jobs:
           fi
           python3 tool/prepare_android.py
           flutter pub get
+      - name: Patch google_mobile_ads build.gradle
+        run: |
+          python3 - <<'EOF'
+          from pathlib import Path
+          import glob
+
+          files = glob.glob("/home/runner/.pub-cache/hosted/pub.dev/google_mobile_ads-*/android/build.gradle")
+          for path in files:
+              p = Path(path)
+              text = p.read_text(encoding="utf-8")
+              if "configurations.all" in text:
+                  text = text.replace("configurations.all", "configurations.configureEach")
+                  p.write_text(text, encoding="utf-8")
+                  print(f"Berhasil di-patch: {p}")
+              else:
+                  print(f"Baris 58 perlu dicek di: {p}")
+          EOF
 
       - name: Build APK Release
         run: |
