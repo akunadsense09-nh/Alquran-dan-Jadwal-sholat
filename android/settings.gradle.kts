@@ -1,4 +1,3 @@
-
 pluginManagement {
     val flutterSdkPath = run {
         val properties = java.util.Properties()
@@ -15,7 +14,7 @@ pluginManagement {
         val flutterSdkPath = properties.getProperty("flutter.sdk")
 
         require(!flutterSdkPath.isNullOrBlank()) {
-            "flutter.sdk tidak ditemukan di local.properties"
+            "flutter.sdk tidak ditemukan di android/local.properties."
         }
 
         flutterSdkPath
@@ -32,8 +31,11 @@ pluginManagement {
 
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.1.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.10" apply false
+
+    // AGP 9.x sengaja tidak digunakan karena konflik API Flutter.
+    id("com.android.application") version "8.9.1" apply false
+
+    id("org.jetbrains.kotlin.android") version "2.1.0" apply false
 }
 
 include(":app")
