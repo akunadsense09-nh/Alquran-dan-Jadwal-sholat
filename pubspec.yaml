@@ -12,46 +12,21 @@ dependencies:
   flutter:
     sdk: flutter
 
-  # UI dan ikon
   cupertino_icons: ^1.0.8
   google_fonts: ^6.2.1
-
-  # Google AdMob
   google_mobile_ads: ^6.0.0
-
-  # Notifikasi jadwal sholat
   flutter_local_notifications: ^18.0.1
-
-  # Share aplikasi
   share_plus: ^10.1.4
-
-  # Database SQLite
   sqflite: ^2.4.1
-
-  # Pengelolaan path
   path: ^1.9.0
   path_provider: ^2.1.5
-
-  # API Al-Quran
   http: ^1.2.1
-
-  # Perhitungan jadwal sholat
   adhan: ^2.0.0+1
-
-  # Lokasi pengguna
   geolocator: ^13.0.2
   geocoding: ^4.0.0
-
-  # Kalender Hijriyah
   hijri: ^3.0.0
-
-  # Format tanggal
   intl: ^0.20.2
-
-  # Penyimpanan pengaturan
   shared_preferences: ^2.2.3
-
-  # Audio murottal
   audioplayers: ^6.5.1
 
 dev_dependencies:
