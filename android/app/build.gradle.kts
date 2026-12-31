@@ -1,8 +1,10 @@
 
 import java.util.Properties
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
+    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -60,7 +62,7 @@ android {
     }
 
     // ====================================
-    // JAVA 17 COMPATIBILITY
+    // JAVA 17
     // ====================================
 
     compileOptions {
@@ -100,6 +102,16 @@ android {
         debug {
             isMinifyEnabled = false
         }
+    }
+}
+
+// ========================================
+// KOTLIN 2.1.20 - JVM 17
+// ========================================
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
