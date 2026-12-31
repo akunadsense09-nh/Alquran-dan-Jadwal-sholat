@@ -72,14 +72,29 @@ jobs:
             echo "[OK] $FILE"
           done
 
-          grep -qE "gradle-(8\.|9\.|10\.)" \
-            android/gradle/wrapper/gradle-wrapper.properties
+          WRAPPER_PROP="android/gradle/wrapper/gradle-wrapper.properties"
+          if ! grep -qE "gradle-(9\.3\.|9\.[4-9]\.|10\.)" "$WRAPPER_PROP"; then
+            echo "::notice::Updating Gradle wrapper distributionUrl to gradle-9.3.1-bin.zip..."
+            python3 - <<'PY'
+from pathlib import Path
+import re
 
-          grep -qE 'com\.android\.application.*"(8\.|9\.|10\.)' \
-            android/settings.gradle.kts
+p = Path("android/gradle/wrapper/gradle-wrapper.properties")
+text = p.read_text(encoding="utf-8")
+new_text, count = re.subn(
+    r"(distributionUrl=.*gradle-)[0-9]+\.[0-9]+(?:\.[0-9]+)?(-(?:all|bin)\.zip)",
+    r"\g<1>9.3.1-bin.zip",
+    text,
+)
+if count == 0:
+    raise SystemExit("distributionUrl not found in gradle-wrapper.properties")
+p.write_text(new_text, encoding="utf-8")
+PY
+          fi
 
-          grep -q 'org.jetbrains.kotlin.android' \
-            android/settings.gradle.kts
+          grep -qE "gradle-(9\.3\.|9\.[4-9]\.|10\.)" "$WRAPPER_PROP"
+          grep -qE 'com\.android\.application.*"(8\.|9\.|10\.)' android/settings.gradle.kts
+          grep -q 'org.jetbrains.kotlin.android' android/settings.gradle.kts
 
           echo "Gradle configuration verified."
 
