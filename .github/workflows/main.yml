@@ -1,7 +1,6 @@
-
 name: Build Nur Qalbu Android
 
-'on':
+on:
   push:
     branches:
       - main
@@ -131,20 +130,25 @@ jobs:
             echo "::notice::Android preparation script not found. Using existing Android configuration."
           fi
 
-      # 9. Verify Gradle configuration
+      # 9. Verify Gradle configuration (auto-create gradlew jika tidak ada di repo)
       - name: Verify Gradle configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
+          if [[ ! -f android/gradlew ]]; then
+            echo "::warning::android/gradlew tidak ditemukan. Membuat ulang Gradle wrapper..."
+            if command -v gradle >/dev/null 2>&1; then
+              (cd android && gradle wrapper --gradle-version 8.11.1)
+            else
+              flutter create --platforms=android .
+            fi
+          fi
+
           cd android
-
           chmod +x gradlew
-
           ./gradlew --version
-
           ./gradlew tasks --no-daemon
-
           cd ..
 
           echo "Gradle configuration passed."
