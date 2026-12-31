@@ -21,6 +21,7 @@ jobs:
     timeout-minutes: 90
 
     steps:
+
       # 1. CHECKOUT
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -53,27 +54,27 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          test -s pubspec.yaml || {
-            echo "[ERROR] pubspec.yaml tidak ditemukan."
-            exit 1
-          }
+          REQUIRED_FILES=(
+            pubspec.yaml
+            android/settings.gradle.kts
+            android/build.gradle.kts
+            android/app/build.gradle.kts
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
+          )
+
+          for FILE in "${REQUIRED_FILES[@]}"; do
+            if [ ! -s "$FILE" ]; then
+              echo "[ERROR] File hilang: $FILE"
+              exit 1
+            fi
+            echo "[OK] $FILE"
+          done
 
           test -d lib || {
-            echo "[ERROR] Folder lib tidak ditemukan."
+            echo "[ERROR] Folder lib hilang."
             exit 1
           }
-
-          test -s android/settings.gradle.kts || {
-            echo "[ERROR] android/settings.gradle.kts hilang."
-            exit 1
-          }
-
-          test -s android/app/build.gradle.kts || {
-            echo "[ERROR] android/app/build.gradle.kts hilang."
-            exit 1
-          }
-
-          echo "[OK] Project Nur Qalbu ditemukan."
 
       # 5. RESTORE GRADLE WRAPPER
       - name: Restore Android Gradle Wrapper
@@ -85,12 +86,12 @@ jobs:
           WRAPPER_JAR="$WRAPPER_DIR/gradle-wrapper.jar"
           WRAPPER_PROPERTIES="$WRAPPER_DIR/gradle-wrapper.properties"
 
+          mkdir -p "$WRAPPER_DIR"
+
           test -s "$WRAPPER_PROPERTIES" || {
             echo "[ERROR] gradle-wrapper.properties hilang."
             exit 1
           }
-
-          mkdir -p "$WRAPPER_DIR"
 
           DISTRIBUTION_URL=$(
             grep '^distributionUrl=' "$WRAPPER_PROPERTIES" |
@@ -154,10 +155,10 @@ jobs:
           )
 
           for FILE in "${REQUIRED_FILES[@]}"; do
-            if [ ! -s "$FILE" ]; then
+            test -s "$FILE" || {
               echo "[ERROR] File hilang: $FILE"
               exit 1
-            fi
+            }
             echo "[OK] $FILE"
           done
 
@@ -185,22 +186,50 @@ jobs:
 
           if [ "$ADMOB_APP_ID" = "ca-app-pub-3940256099942544~3347511713" ]; then
             echo "[WARN] Menggunakan AdMob Test App ID."
-            echo "[WARN] Ganti dengan App ID asli sebelum rilis publik."
+            echo "[WARN] Ganti dengan App ID asli sebelum publikasi."
           fi
 
-          if [ ! -s tool/prepare_android.py ]; then
+          test -s tool/prepare_android.py || {
             echo "[ERROR] tool/prepare_android.py tidak ditemukan."
             exit 1
-          fi
+          }
 
           python3 tool/prepare_android.py
 
-          test -s android/app/src/main/AndroidManifest.xml
+          echo "=== CHECK GRADLE FILES AFTER PYTHON ==="
+
+          test -s android/gradle.properties
+          test -s android/settings.gradle.kts
           test -s android/app/build.gradle.kts
+          test -s android/app/src/main/AndroidManifest.xml
+
+          grep -qx 'android.builtInKotlin=false' \
+            android/gradle.properties || {
+              echo "[ERROR] android.builtInKotlin=false hilang."
+              exit 1
+          }
+
+          grep -qx 'android.newDsl=false' \
+            android/gradle.properties || {
+              echo "[ERROR] android.newDsl=false hilang."
+              exit 1
+          }
+
+          grep -Fq 'id("org.jetbrains.kotlin.android")' \
+            android/app/build.gradle.kts || {
+              echo "[ERROR] Plugin Kotlin tidak ditemukan."
+              exit 1
+          }
+
+          grep -Fq 'id("org.jetbrains.kotlin.android") version "2.4.10" apply false' \
+            android/settings.gradle.kts || {
+              echo "[ERROR] Deklarasi Kotlin 2.4.10 tidak ditemukan."
+              exit 1
+          }
 
           echo "[OK] Android dan AdMob dikonfigurasi."
 
-      # 8. RELEASE SIGNING
+      # 8. CONFIGURE RELEASE SIGNING
       - name: Configure release signing
         shell: bash
         env:
@@ -251,7 +280,7 @@ jobs:
               encoding="utf-8"
           )
 
-          print("[OK] key.properties berhasil dibuat.")
+          print("[OK] key.properties dibuat.")
           PY
 
           test -s android/key.properties
@@ -262,7 +291,7 @@ jobs:
             -alias "$KEY_ALIAS" \
             >/dev/null
 
-          echo "[OK] Keystore dan alias valid."
+          echo "[OK] Keystore valid."
 
       # 9. VERIFY SIGNING
       - name: Verify release signing
@@ -295,23 +324,47 @@ jobs:
 
           echo "[OK] Flutter analyze selesai."
 
-      # 12. VERIFY GRADLE
+      # 12. VERIFY GRADLE + AGP + KOTLIN
       - name: Verify Gradle configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "=== VERIFY GRADLE ==="
+          echo "=== VERIFY AGP AND KOTLIN ==="
+
+          echo "Gradle properties:"
+          cat android/gradle.properties
+
+          echo "Plugin declarations:"
+          grep -nE \
+            'com.android.application|org.jetbrains.kotlin.android|flutter-gradle-plugin' \
+            android/settings.gradle.kts \
+            android/app/build.gradle.kts
+
+          grep -qx 'android.builtInKotlin=false' \
+            android/gradle.properties
+
+          grep -qx 'android.newDsl=false' \
+            android/gradle.properties
+
+          echo "=== VERIFY GRADLE WRAPPER ==="
 
           (
             cd android
             ./gradlew --stop
+            ./gradlew --no-daemon --version
+          )
+
+          echo "=== RUN GRADLE TASKS ==="
+
+          (
+            cd android
             ./gradlew --no-daemon --stacktrace tasks
           )
 
-          echo "[OK] Gradle configuration verified."
+          echo "[SUCCESS] Gradle configuration verified."
 
-      # 13. BUILD APK + AAB
+      # 13. BUILD SIGNED APK + AAB
       - name: Build release APK and AAB
         shell: bash
         run: |
@@ -337,7 +390,7 @@ jobs:
 
           echo "[OK] AAB berhasil dibuat."
 
-      # 14. VERIFY OUTPUT
+      # 14. VERIFY RELEASE OUTPUT
       - name: Verify release artifacts
         shell: bash
         run: |
@@ -355,9 +408,9 @@ jobs:
           echo "=== AAB ==="
           ls -lh "$AAB"
 
-          echo "[SUCCESS] APK AND AAB READY."
+          echo "[SUCCESS] NUR QALBU APK AND AAB READY."
 
-      # 15. UPLOAD ARTIFACTS
+      # 15. UPLOAD APK + AAB
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
