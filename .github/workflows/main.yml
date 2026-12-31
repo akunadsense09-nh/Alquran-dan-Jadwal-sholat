@@ -1,3 +1,4 @@
+
 name: Build Nur Qalbu Android
 
 on:
@@ -24,7 +25,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Setup Java
+      # 2. Setup Java 17
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
@@ -32,7 +33,7 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # 3. Setup Flutter (cache dimatikan agar pub-cache lama tidak ter-restore)
+      # 3. Setup Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -48,9 +49,8 @@ jobs:
           flutter --version
           dart --version
           java -version
-          echo "Flutter and Java verification completed."
 
-      # 5. Verify project files
+      # 5. Verify required project files
       - name: Check Nur Qalbu project
         shell: bash
         run: |
@@ -72,19 +72,78 @@ jobs:
             echo "[OK] $FILE"
           done
 
-          WRAPPER_PROP="android/gradle/wrapper/gradle-wrapper.properties"
-          if ! grep -qE "gradle-(9\.3\.|9\.[4-9]\.|10\.)" "$WRAPPER_PROP"; then
-            echo "::notice::Updating Gradle wrapper distributionUrl to gradle-9.3.1-bin.zip..."
-            sed -i -E 's|(distributionUrl=.*gradle-)[0-9]+\.[0-9]+(\.[0-9]+)?(-(all|bin)\.zip)|\19.3.1-bin.zip|' "$WRAPPER_PROP"
+          if ! grep -q '^name: alquran_jadwal_sholat$' pubspec.yaml; then
+            echo "::error::Nama project pubspec.yaml tidak sesuai."
+            exit 1
           fi
 
-          grep -qE "gradle-(9\.3\.|9\.[4-9]\.|10\.)" "$WRAPPER_PROP"
-          grep -qE 'com\.android\.application.*"(8\.|9\.|10\.)' android/settings.gradle.kts
-          grep -q 'org.jetbrains.kotlin.android' android/settings.gradle.kts
+          echo "Project files verified."
 
-          echo "Gradle configuration verified."
+      # 6. Use compatible Android Gradle versions
+      - name: Configure compatible Gradle versions
+        shell: bash
+        run: |
+          set -Eeuo pipefail
 
-      # 6. Configure Android local.properties
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = Path("android/settings.gradle.kts")
+          content = settings.read_text(encoding="utf-8")
+
+          android_pattern = (
+              r'(id\(["\']com\.android\.application["\']\)'
+              r'\s+version\s+["\'])[^"\']+(["\'])'
+          )
+
+          kotlin_pattern = (
+              r'(id\(["\']org\.jetbrains\.kotlin\.android["\']\)'
+              r'\s+version\s+["\'])[^"\']+(["\'])'
+          )
+
+          content, android_count = re.subn(
+              android_pattern,
+              r'\g<1>8.9.1\g<2>',
+              content
+          )
+
+          content, kotlin_count = re.subn(
+              kotlin_pattern,
+              r'\g<1>2.1.0\g<2>',
+              content
+          )
+
+          if android_count != 1:
+              raise SystemExit(
+                  "Tidak dapat menemukan satu deklarasi plugin "
+                  "com.android.application di settings.gradle.kts."
+              )
+
+          if kotlin_count != 1:
+              raise SystemExit(
+                  "Tidak dapat menemukan satu deklarasi plugin "
+                  "org.jetbrains.kotlin.android di settings.gradle.kts."
+              )
+
+          settings.write_text(content, encoding="utf-8")
+          print("Android Gradle Plugin: 8.9.1")
+          print("Kotlin Gradle Plugin: 2.1.0")
+          PY
+
+          WRAPPER="android/gradle/wrapper/gradle-wrapper.properties"
+
+          sed -i \
+            's|^distributionUrl=.*|distributionUrl=https\\://services.gradle.org/distributions/gradle-8.11.1-bin.zip|' \
+            "$WRAPPER"
+
+          grep -q 'gradle-8.11.1-bin.zip' "$WRAPPER"
+          grep -q 'com.android.application.*8.9.1' android/settings.gradle.kts
+          grep -q 'org.jetbrains.kotlin.android.*2.1.0' android/settings.gradle.kts
+
+          echo "Compatible Gradle configuration completed."
+
+      # 7. Configure Android local.properties
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -104,24 +163,36 @@ jobs:
           echo "Flutter SDK: $FLUTTER_ROOT"
           echo "Android SDK: $ANDROID_HOME"
 
-      # 7. Clean old pub-cache & resolve dependencies
+      # 8. Resolve and update Flutter dependencies
       - name: Flutter Pub Get
         shell: bash
         run: |
           set -Eeuo pipefail
-          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
-          rm -rf "${PUB_CACHE_DIR}/hosted/pub.dev/audioplayers_android-5.3.0"
-          rm -f pubspec.lock
-          flutter clean
-          flutter pub get
-          flutter pub deps
 
-          if grep -q "audioplayers_android-5.3.0" .dart_tool/package_config.json; then
-            echo "::error::package_config.json masih memakai audioplayers_android-5.3.0. Periksa dependensi lain di pubspec.yaml."
+          flutter clean
+
+          echo "Updating audioplayers within pubspec.yaml constraints..."
+          flutter pub upgrade audioplayers
+
+          echo "Resolving Flutter dependencies..."
+          flutter pub get
+
+          echo "Checking resolved audioplayers package..."
+          dart pub deps --style=compact
+
+          if ! grep -q '"name": "audioplayers"' .dart_tool/package_config.json; then
+            echo "::error::Package audioplayers tidak ditemukan."
             exit 1
           fi
 
-      # 8. Configure AdMob if preparation script exists
+          if ! grep -q '"name": "audioplayers_android"' .dart_tool/package_config.json; then
+            echo "::error::Package audioplayers_android tidak ditemukan."
+            exit 1
+          fi
+
+          echo "Audioplayers dependencies resolved successfully."
+
+      # 9. Configure Android and AdMob
       - name: Configure Android and AdMob
         shell: bash
         env:
@@ -132,34 +203,51 @@ jobs:
           if [[ -f tool/prepare_android.py ]]; then
             if [[ -z "${ADMOB_APP_ID:-}" ]]; then
               export ADMOB_APP_ID="ca-app-pub-3940256099942544~3347511713"
-              echo "::warning::Using Google test AdMob App ID. Replace before public release."
+              echo "::warning::Using Google test AdMob App ID."
             fi
 
             python3 tool/prepare_android.py
           else
-            echo "::notice::Android preparation script not found. Using existing Android configuration."
+            echo "::notice::tool/prepare_android.py tidak ditemukan. Menggunakan konfigurasi Android yang tersedia."
           fi
 
-      # 9. Verify Gradle configuration
+      # 10. Verify Android configuration
+      - name: Verify Android configuration
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          test -f android/app/src/main/AndroidManifest.xml
+          test -f android/app/build.gradle.kts
+
+          grep -q 'com.android.application' android/settings.gradle.kts
+          grep -q 'org.jetbrains.kotlin.android' android/settings.gradle.kts
+
+          echo "Android configuration verified."
+
+      # 11. Verify Gradle wrapper
       - name: Verify Gradle configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
           if [[ ! -f android/gradlew ]]; then
-            echo "::warning::android/gradlew tidak ditemukan. Membuat ulang Gradle wrapper..."
-            flutter create --platforms=android .
+            echo "::error::android/gradlew tidak ditemukan."
+            exit 1
           fi
 
           cd android
+
           chmod +x gradlew
+
           ./gradlew --version
           ./gradlew tasks --no-daemon
+
           cd ..
 
           echo "Gradle configuration passed."
 
-      # 10. Configure release signing
+      # 12. Configure release signing
       - name: Configure release signing
         shell: bash
         env:
@@ -189,9 +277,14 @@ jobs:
             | base64 --decode > android/app/upload-keystore.jks
 
           if [[ ! -s android/app/upload-keystore.jks ]]; then
-            echo "::error::Keystore is empty or invalid."
+            echo "::error::Keystore kosong atau gagal didekode."
             exit 1
           fi
+
+          keytool -list \
+            -keystore android/app/upload-keystore.jks \
+            -storepass "$STORE_PASSWORD" \
+            -alias "$KEY_ALIAS" > /dev/null
 
           cat > android/key.properties <<EOF
           storePassword=$STORE_PASSWORD
@@ -200,22 +293,49 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-          echo "Release signing configured."
+          echo "Release signing configured and keystore verified."
 
-      # 11. Build APK and AAB
-      - name: Build release APK and AAB
+      # 13. Build release APK
+      - name: Build release APK
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter build apk --release
+
+          test -s build/app/outputs/flutter-apk/app-release.apk
+
+          echo "Release APK successfully generated."
+
+      # 14. Build release AAB
+      - name: Build release AAB
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
           flutter build appbundle --release
 
-      # 12. Upload artifacts
+          test -s build/app/outputs/bundle/release/app-release.aab
+
+          echo "Release AAB successfully generated."
+
+      # 15. Upload APK and AAB
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: nur-qalbu-release-artifacts
+          if-no-files-found: error
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
+
+      # 16. Build summary
+      - name: Build summary
+        if: success()
+        shell: bash
+        run: |
+          echo "=================================="
+          echo "NUR QALBU BUILD SUCCESS"
+          echo "=================================="
+          echo "APK: build/app/outputs/flutter-apk/app-release.apk"
+          echo "AAB: build/app/outputs/bundle/release/app-release.aab"
