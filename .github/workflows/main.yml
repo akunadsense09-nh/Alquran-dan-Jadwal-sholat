@@ -22,11 +22,11 @@ jobs:
 
     steps:
 
-      # 1. Checkout repository
+      # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Setup Java
+      # 2. Java 17
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
@@ -34,7 +34,7 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # 3. Setup Flutter
+      # 3. Flutter 3.50.4
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -51,7 +51,7 @@ jobs:
           dart --version
           java -version
 
-      # 5. Verify project
+      # 5. Check project
       - name: Check Nur Qalbu project
         shell: bash
         run: |
@@ -65,16 +65,14 @@ jobs:
           )
 
           for FILE in "${REQUIRED_FILES[@]}"; do
-            if [[ ! -f "$FILE" ]]; then
-              echo "::error::File missing: $FILE"
+            test -f "$FILE" || {
+              echo "::error::Missing file: $FILE"
               exit 1
-            fi
+            }
             echo "[OK] $FILE"
           done
 
           grep -q '^name: alquran_jadwal_sholat$' pubspec.yaml
-
-          echo "Nur Qalbu project verified."
 
       # 6. Configure Android SDK
       - name: Configure Android SDK
@@ -108,8 +106,6 @@ jobs:
              [[ ! -f "$WRAPPER_DIR/gradle-wrapper.jar" ]] || \
              [[ ! -f "$WRAPPER_DIR/gradle-wrapper.properties" ]]; then
 
-            echo "Generating Gradle Wrapper..."
-
             TEMP_PROJECT="$RUNNER_TEMP/nur_qalbu_wrapper"
             rm -rf "$TEMP_PROJECT"
 
@@ -132,64 +128,90 @@ jobs:
 
           chmod +x android/gradlew
 
-          test -s android/gradlew
           test -s android/gradle/wrapper/gradle-wrapper.jar
-          test -s android/gradle/wrapper/gradle-wrapper.properties
 
-          echo "Gradle Wrapper files verified."
-
-      # 8. FIX: Configure Gradle 9.3.1
-      - name: Configure and verify Gradle 9.3.1
+      # 8. Configure Gradle 9.3.1
+      - name: Configure Gradle 9.3.1
         shell: bash
         run: |
           set -Eeuo pipefail
 
           WRAPPER="android/gradle/wrapper/gradle-wrapper.properties"
 
-          if [[ ! -f "$WRAPPER" ]]; then
-            echo "::error::Gradle Wrapper properties missing."
-            exit 1
-          fi
+          test -f "$WRAPPER"
 
-          # Do not downgrade Gradle to 8.11.1.
-          # Flutter 3.50.4 requires Gradle 9.3.1.
           sed -i \
             's|^distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip|' \
             "$WRAPPER"
 
-          echo "Checking Gradle version..."
-
-          grep -q 'gradle-9.3.1-bin.zip' "$WRAPPER" || {
-            echo "::error::Gradle 9.3.1 configuration failed."
-            exit 1
-          }
+          grep -q 'gradle-9.3.1-bin.zip' "$WRAPPER"
 
           echo "[OK] Gradle 9.3.1"
 
-          echo "Checking Android plugin versions..."
-
-          grep -E \
-            'com.android.application|org.jetbrains.kotlin.android' \
-            android/settings.gradle.kts
-
-          echo "Gradle configuration completed."
-
-      # 9. Resolve Flutter dependencies
-      - name: Flutter Pub Get
+      # 9. Update audio dependency and resolve packages
+      - name: Update and verify audio dependencies
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          flutter clean
+          echo "Updating audioplayers..."
+
           flutter pub get
 
-          test -s .dart_tool/package_config.json
+          flutter pub upgrade audioplayers
+
+          flutter pub get
+
+          dart pub deps --json > "$RUNNER_TEMP/pub-deps.json"
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          data = json.loads(
+              Path("/tmp/nonexistent").read_text()
+          ) if False else json.loads(
+              Path(__import__("os").environ["RUNNER_TEMP"] + "/pub-deps.json")
+              .read_text()
+          )
+
+          packages = {
+              item["name"]: item["version"]
+              for item in data["packages"]
+          }
+
+          for name in ("audioplayers", "audioplayers_android"):
+              version = packages.get(name)
+
+              if not version:
+                  raise SystemExit(
+                      f"ERROR: {name} is not installed."
+                  )
+
+              print(f"{name}: {version}")
+
+          def version_tuple(value):
+              return tuple(int(x) for x in value.split("+")[0].split(".")[:3])
+
+          if version_tuple(packages["audioplayers"]) < (6, 8, 0):
+              raise SystemExit(
+                  "ERROR: audioplayers must be at least 6.8.0. "
+                  "Update pubspec.yaml."
+              )
+
+          if version_tuple(packages["audioplayers_android"]) < (5, 3, 0):
+              raise SystemExit(
+                  "ERROR: audioplayers_android must be at least 5.3.0."
+              )
+
+          print("Audio dependency verification passed.")
+          PY
 
           flutter pub deps --style=compact
 
-          echo "Flutter dependencies resolved."
+          test -s .dart_tool/package_config.json
 
-      # 10. Configure Android and AdMob
+      # 10. Configure AdMob
       - name: Configure Android and AdMob
         shell: bash
         env:
@@ -205,12 +227,11 @@ jobs:
             fi
 
             python3 tool/prepare_android.py
-
           else
-            echo "::notice::Android preparation script not found."
+            echo "::notice::prepare_android.py not found."
           fi
 
-      # 11. Verify Android configuration
+      # 11. Verify Android files
       - name: Verify Android configuration
         shell: bash
         run: |
@@ -227,41 +248,58 @@ jobs:
           )
 
           for FILE in "${REQUIRED_FILES[@]}"; do
-            if [[ ! -f "$FILE" ]]; then
-              echo "::error::Missing Android file: $FILE"
+            test -f "$FILE" || {
+              echo "::error::Missing $FILE"
               exit 1
-            fi
+            }
             echo "[OK] $FILE"
           done
 
           chmod +x android/gradlew
 
-      # 12. Verify Gradle
+      # 12. Verify AGP and Kotlin configuration
+      - name: Verify Android plugin configuration
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          grep -q 'com.android.application.*9.1.1' \
+            android/settings.gradle.kts
+
+          if grep -q 'org.jetbrains.kotlin.android' \
+            android/settings.gradle.kts; then
+            echo "::error::Remove separate Kotlin plugin for AGP 9."
+            exit 1
+          fi
+
+          if grep -q 'org.jetbrains.kotlin.android' \
+            android/app/build.gradle.kts; then
+            echo "::error::Remove separate Kotlin plugin from app."
+            exit 1
+          fi
+
+          grep -q 'gradle-9.3.1-bin.zip' \
+            android/gradle/wrapper/gradle-wrapper.properties
+
+          echo "[OK] AGP 9.1.1"
+          echo "[OK] Gradle 9.3.1"
+          echo "[OK] Built-in Kotlin configuration"
+
+      # 13. Verify Gradle tasks
       - name: Verify Gradle configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "Checking wrapper URL..."
-
-          grep -q 'gradle-9.3.1-bin.zip' \
-            android/gradle/wrapper/gradle-wrapper.properties
-
           cd android
 
           ./gradlew --version --no-daemon
 
-          cd ..
-
-          echo "Checking Flutter Gradle tasks..."
-
-          cd android
           ./gradlew tasks --no-daemon
-          cd ..
 
           echo "Gradle verification passed."
 
-      # 13. Configure release signing
+      # 14. Configure release signing
       - name: Configure release signing
         shell: bash
         env:
@@ -277,7 +315,7 @@ jobs:
           [[ -n "${KEYSTORE_BASE64:-}" ]] || MISSING+=("KEYSTORE_BASE64")
           [[ -n "${KEY_ALIAS:-}" ]] || MISSING+=("KEY_ALIAS")
           [[ -n "${KEY_PASSWORD:-}" ]] || MISSING+=("KEY_PASSWORD")
-          [[ -n "${STORE_PASSWORD:-}" ]] || MISSING+=("STORE_PASSWORD or KEYSTORE_PASSWORD")
+          [[ -n "${STORE_PASSWORD:-}" ]] || MISSING+=("STORE_PASSWORD")
 
           if (( ${#MISSING[@]} > 0 )); then
             echo "::error::Release signing secrets are incomplete."
@@ -306,7 +344,7 @@ jobs:
 
           echo "Release signing configured."
 
-      # 14. Build release APK
+      # 15. Build APK
       - name: Build release APK
         shell: bash
         run: |
@@ -316,15 +354,14 @@ jobs:
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
 
-          if [[ ! -s "$APK" ]]; then
-            echo "::error::Release APK was not generated."
+          test -s "$APK" || {
+            echo "::error::APK was not generated."
             exit 1
-          fi
+          }
 
           ls -lh "$APK"
-          echo "APK build successful."
 
-      # 15. Build release AAB
+      # 16. Build AAB
       - name: Build release AAB
         shell: bash
         run: |
@@ -334,16 +371,15 @@ jobs:
 
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          if [[ ! -s "$AAB" ]]; then
-            echo "::error::Release AAB was not generated."
+          test -s "$AAB" || {
+            echo "::error::AAB was not generated."
             exit 1
-          fi
+          }
 
           ls -lh "$AAB"
-          echo "AAB build successful."
 
-      # 16. Upload artifacts
-      - name: Upload build artifacts
+      # 17. Upload artifacts
+      - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
           name: nur-qalbu-release-artifacts
@@ -352,7 +388,7 @@ jobs:
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
 
-      # 17. Build summary
+      # 18. Build summary
       - name: Build summary
         if: success()
         shell: bash
