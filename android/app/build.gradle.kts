@@ -3,7 +3,6 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
 
@@ -28,7 +27,6 @@ val hasReleaseSigning =
     !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
 
 android {
-
     namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
@@ -76,7 +74,6 @@ android {
     }
 
     buildTypes {
-
         release {
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
