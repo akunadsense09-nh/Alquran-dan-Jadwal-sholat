@@ -1,527 +1,550 @@
-
 name: Build Nur Qalbu Android
 
 on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+push:
+branches:
+- main
+workflow_dispatch:
 
 permissions:
-  contents: read
+contents: read
 
 concurrency:
-  group: nur-qalbu-android-${{ github.ref }}
-  cancel-in-progress: true
+group: nur-qalbu-android-${{ github.ref }}
+cancel-in-progress: true
 
 jobs:
-  build:
-    name: Build Signed Android Release
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
+build:
+name: Build Signed Android Release
+runs-on: ubuntu-latest
+timeout-minutes: 90
 
-    steps:
+steps:
 
-      # 1. CHECKOUT
-      - name: Checkout repository
-        uses: actions/checkout@v4
+  # 1. CHECKOUT
+  - name: Checkout repository
+    uses: actions/checkout@v4
 
-      # 2. JAVA 17
-      - name: Setup Java 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
+  # 2. JAVA 17
+  - name: Setup Java 17
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
 
-      # 3. FLUTTER
-      - name: Setup Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
+  # 3. FLUTTER 3.50.4
+  - name: Setup Flutter
+    uses: subosito/flutter-action@v2
+    with:
+      channel: stable
+      flutter-version: '3.50.4'
+      cache: true
 
-      - name: Verify Flutter and Java
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          flutter --version
-          dart --version
-          java -version
+  - name: Verify Flutter and Java
+    shell: bash
+    run: |
+      set -Eeuo pipefail
+      echo "=== FLUTTER ==="
+      flutter --version
+      dart --version
 
-      # 4. CHECK PROJECT
-      - name: Check Nur Qalbu project
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+      echo "=== JAVA ==="
+      java -version
 
-          REQUIRED_FILES=(
-            pubspec.yaml
-            android/settings.gradle.kts
-            android/build.gradle.kts
-            android/app/build.gradle.kts
-            android/gradle/wrapper/gradle-wrapper.properties
-            tool/prepare_android.py
-          )
+  # 4. CHECK PROJECT
+  - name: Check Nur Qalbu project
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          for FILE in "${REQUIRED_FILES[@]}"; do
-            if [ ! -s "$FILE" ]; then
-              echo "[ERROR] File hilang: $FILE"
-              exit 1
-            fi
-            echo "[OK] $FILE"
-          done
+      REQUIRED_FILES=(
+        pubspec.yaml
+        android/settings.gradle.kts
+        android/build.gradle.kts
+        android/app/build.gradle.kts
+        android/gradle/wrapper/gradle-wrapper.properties
+        tool/prepare_android.py
+      )
 
-          test -d lib || {
-            echo "[ERROR] Folder lib hilang."
-            exit 1
-          }
+      for FILE in "${REQUIRED_FILES[@]}"; do
+        if [ ! -s "$FILE" ]; then
+          echo "[ERROR] File hilang: $FILE"
+          exit 1
+        fi
+        echo "[OK] $FILE"
+      done
 
-          echo "[OK] Folder lib ditemukan."
+      test -d lib || {
+        echo "[ERROR] Folder lib hilang."
+        exit 1
+      }
 
-      # 5. CONFIGURE ANDROID + ADMOB
-      - name: Configure Android
-        shell: bash
-        env:
-          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
-        run: |
-          set -Eeuo pipefail
+      echo "[OK] Folder lib ditemukan."
 
-          echo "=== CONFIGURE ANDROID ==="
+  # 5. CONFIGURE ANDROID + ADMOB
+  - name: Configure Android
+    shell: bash
+    env:
+      ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
+    run: |
+      set -Eeuo pipefail
 
-          if [ "$ADMOB_APP_ID" = "ca-app-pub-3940256099942544~3347511713" ]; then
-            echo "[WARN] Menggunakan AdMob Test App ID."
-            echo "[WARN] Ganti dengan App ID asli sebelum publikasi."
-          fi
+      echo "=== CONFIGURE ANDROID ==="
 
-          python3 tool/prepare_android.py
+      if [ "$ADMOB_APP_ID" = "ca-app-pub-3940256099942544~3347511713" ]; then
+        echo "[WARN] Menggunakan AdMob Test App ID."
+        echo "[WARN] Ganti dengan App ID asli sebelum publikasi."
+      fi
 
-          echo "=== CHECK ANDROID FILES ==="
+      python3 tool/prepare_android.py
 
-          test -s android/gradle.properties
-          test -s android/settings.gradle.kts
-          test -s android/build.gradle.kts
-          test -s android/app/build.gradle.kts
-          test -s android/app/src/main/AndroidManifest.xml
+      echo "=== CHECK ANDROID FILES ==="
 
-          grep -Fq 'com.android.application' \
-            android/settings.gradle.kts || {
-              echo "[ERROR] Plugin AGP tidak ditemukan."
-              exit 1
-            }
+      REQUIRED_ANDROID_FILES=(
+        android/gradle.properties
+        android/settings.gradle.kts
+        android/build.gradle.kts
+        android/app/build.gradle.kts
+        android/app/src/main/AndroidManifest.xml
+      )
 
-          grep -Fq 'dev.flutter.flutter-gradle-plugin' \
-            android/app/build.gradle.kts || {
-              echo "[ERROR] Flutter Gradle plugin tidak ditemukan."
-              exit 1
-            }
+      for FILE in "${REQUIRED_ANDROID_FILES[@]}"; do
+        test -s "$FILE" || {
+          echo "[ERROR] File hilang: $FILE"
+          exit 1
+        }
+        echo "[OK] $FILE"
+      done
 
-          grep -Fq "$ADMOB_APP_ID" \
-            android/app/src/main/AndroidManifest.xml || {
-              echo "[ERROR] AdMob App ID tidak ditemukan."
-              exit 1
-            }
+      grep -Fq 'com.android.application' \
+        android/settings.gradle.kts || {
+          echo "[ERROR] Plugin AGP tidak ditemukan."
+          exit 1
+        }
 
-          echo "[OK] Android dan AdMob dikonfigurasi."
+      grep -Fq 'dev.flutter.flutter-gradle-plugin' \
+        android/app/build.gradle.kts || {
+          echo "[ERROR] Flutter Gradle plugin tidak ditemukan."
+          exit 1
+        }
 
-      # 6. PIN GRADLE + AGP + KOTLIN
-      - name: Pin compatible Gradle configuration
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+      grep -Fq "$ADMOB_APP_ID" \
+        android/app/src/main/AndroidManifest.xml || {
+          echo "[ERROR] AdMob App ID tidak ditemukan."
+          exit 1
+        }
 
-          echo "=== PIN GRADLE 8.9 ==="
+      echo "[OK] Android dan AdMob dikonfigurasi."
 
-          mkdir -p android/gradle/wrapper
+  # 6. PIN GRADLE + AGP + KOTLIN
+  - name: Pin compatible Gradle configuration
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
-          EOF
+      echo "=== PIN GRADLE 8.11.1 ==="
 
-          echo "=== PIN AGP 8.7.3 AND KOTLIN 2.1.0 ==="
+      mkdir -p android/gradle/wrapper
 
-          cat > android/settings.gradle.kts <<'EOF'
-          pluginManagement {
-              val flutterSdkPath = run {
-                  val properties = java.util.Properties()
-                  val localPropertiesFile = file("local.properties")
+      cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
+      distributionBase=GRADLE_USER_HOME
+      distributionPath=wrapper/dists
+      zipStoreBase=GRADLE_USER_HOME
+      zipStorePath=wrapper/dists
+      distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+      EOF
 
-                  require(localPropertiesFile.exists()) {
-                      "File android/local.properties tidak ditemukan."
-                  }
+      echo "=== PIN AGP 8.7.3 AND KOTLIN 2.1.0 ==="
 
-                  localPropertiesFile.inputStream().use {
-                      properties.load(it)
-                  }
+      cat > android/settings.gradle.kts <<'EOF'
+      pluginManagement {
+          val flutterSdkPath = run {
+              val properties = java.util.Properties()
+              val localPropertiesFile = file("local.properties")
 
-                  val sdkPath = properties.getProperty("flutter.sdk")
-
-                  require(!sdkPath.isNullOrBlank()) {
-                      "flutter.sdk tidak ditemukan."
-                  }
-
-                  sdkPath
+              require(localPropertiesFile.exists()) {
+                  "File android/local.properties tidak ditemukan."
               }
 
-              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
+              localPropertiesFile.inputStream().use {
+                  properties.load(it)
               }
+
+              val sdkPath = properties.getProperty("flutter.sdk")
+
+              require(!sdkPath.isNullOrBlank()) {
+                  "flutter.sdk tidak ditemukan di local.properties."
+              }
+
+              sdkPath
           }
 
-          plugins {
-              id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-              id("com.android.application") version "8.7.3" apply false
-              id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+          includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+          repositories {
+              google()
+              mavenCentral()
+              gradlePluginPortal()
           }
+      }
 
-          include(":app")
-          EOF
+      plugins {
+          id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+          id("com.android.application") version "8.7.3" apply false
+          id("org.jetbrains.kotlin.android") version "2.1.0" apply false
+      }
 
-          echo "=== CLEAN AGP 9 PROPERTY ==="
+      include(":app")
+      EOF
 
-          if [ -f android/gradle.properties ]; then
-            sed -i '/^[[:space:]]*android\.builtInKotlin[[:space:]]*=/d' \
-              android/gradle.properties
-          fi
+      echo "=== REMOVE AGP 9 LEGACY PROPERTY ==="
 
-          echo "=== VERIFY PINNED VERSIONS ==="
+      if [ -f android/gradle.properties ]; then
+        sed -i \
+          '/^[[:space:]]*android\.builtInKotlin[[:space:]]*=/d' \
+          android/gradle.properties
+      fi
 
-          grep '^distributionUrl=' \
-            android/gradle/wrapper/gradle-wrapper.properties
+      echo "=== VERIFY PINNED VERSIONS ==="
 
-          grep -nE \
-            'com.android.application|org.jetbrains.kotlin.android|flutter-plugin-loader' \
-            android/settings.gradle.kts
+      grep -F 'gradle-8.11.1-bin.zip' \
+        android/gradle/wrapper/gradle-wrapper.properties
 
-          echo "[OK] Gradle, AGP and Kotlin versions pinned."
+      grep -F 'version "8.7.3"' \
+        android/settings.gradle.kts
+
+      grep -F 'version "2.1.0"' \
+        android/settings.gradle.kts
+
+      echo "[OK] Gradle, AGP and Kotlin pinned."
 
-      # 7. ENSURE GRADLE PROPERTIES
-      - name: Ensure Gradle properties
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+  # 7. ENSURE GRADLE PROPERTIES
+  - name: Ensure Gradle properties
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          touch android/gradle.properties
+      touch android/gradle.properties
 
-          grep -q '^org.gradle.jvmargs=' android/gradle.properties || \
-            echo 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> android/gradle.properties
+      if ! grep -q '^org.gradle.jvmargs=' android/gradle.properties; then
+        echo 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> android/gradle.properties
+      fi
+
+      if ! grep -q '^android.useAndroidX=true$' android/gradle.properties; then
+        echo 'android.useAndroidX=true' >> android/gradle.properties
+      fi
 
-          grep -q '^android.useAndroidX=true$' android/gradle.properties || \
-            echo 'android.useAndroidX=true' >> android/gradle.properties
+      echo "=== GRADLE PROPERTIES ==="
+      cat android/gradle.properties
+
+      echo "[OK] Gradle properties ready."
+
+  # 8. RESTORE GRADLE WRAPPER 8.11.1
+  - name: Restore Android Gradle Wrapper
+    shell: bash
+    run: |
+      set -Eeuo pipefail
+
+      WRAPPER_DIR="android/gradle/wrapper"
+      WRAPPER_JAR="$WRAPPER_DIR/gradle-wrapper.jar"
+      WRAPPER_PROPERTIES="$WRAPPER_DIR/gradle-wrapper.properties"
+
+      mkdir -p "$WRAPPER_DIR"
+
+      VERSION="8.11.1"
+      TAG="v8.11.1"
+
+      echo "=== RESTORE GRADLE $VERSION ==="
+
+      grep -Fq 'gradle-8.11.1-bin.zip' "$WRAPPER_PROPERTIES" || {
+        echo "[ERROR] Gradle wrapper bukan versi 8.11.1."
+        exit 1
+      }
+
+      if [ ! -s android/gradlew ]; then
+        curl -fL --retry 3 \
+          "https://raw.githubusercontent.com/gradle/gradle/${TAG}/gradlew" \
+          -o android/gradlew
+      fi
+
+      if [ ! -s "$WRAPPER_JAR" ]; then
+        curl -fL --retry 3 \
+          "https://raw.githubusercontent.com/gradle/gradle/${TAG}/gradle/wrapper/gradle-wrapper.jar" \
+          -o "$WRAPPER_JAR"
+      fi
+
+      if [ ! -s android/gradlew.bat ]; then
+        curl -fL --retry 3 \
+          "https://raw.githubusercontent.com/gradle/gradle/${TAG}/gradlew.bat" \
+          -o android/gradlew.bat
+      fi
+
+      chmod +x android/gradlew
+
+      test -s android/gradlew
+      test -s android/gradlew.bat
+      test -s "$WRAPPER_JAR"
+
+      unzip -tq "$WRAPPER_JAR"
+
+      echo "[OK] Gradle Wrapper 8.11.1 restored."
+
+  # 9. VERIFY ANDROID PROJECT
+  - name: Verify Android project
+    shell: bash
+    run: |
+      set -Eeuo pipefail
+
+      REQUIRED_FILES=(
+        android/gradlew
+        android/gradlew.bat
+        android/gradle.properties
+        android/gradle/wrapper/gradle-wrapper.jar
+        android/gradle/wrapper/gradle-wrapper.properties
+        android/settings.gradle.kts
+        android/build.gradle.kts
+        android/app/build.gradle.kts
+        android/app/src/main/AndroidManifest.xml
+      )
+
+      for FILE in "${REQUIRED_FILES[@]}"; do
+        test -s "$FILE" || {
+          echo "[ERROR] File hilang: $FILE"
+          exit 1
+        }
+
+        echo "[OK] $FILE"
+      done
+
+      chmod +x android/gradlew
+
+      echo "[OK] Android project verified."
+
+  # 10. CONFIGURE RELEASE SIGNING
+  - name: Configure release signing
+    shell: bash
+    env:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+    run: |
+      set -Eeuo pipefail
+
+      echo "=== CONFIGURE RELEASE SIGNING ==="
+
+      for NAME in \
+        KEYSTORE_BASE64 \
+        KEY_ALIAS \
+        KEY_PASSWORD \
+        STORE_PASSWORD
+      do
+        if [ -z "${!NAME:-}" ]; then
+          echo "[ERROR] GitHub Secret $NAME belum diisi."
+          exit 1
+        fi
+      done
+
+      mkdir -p android/app
+
+      printf '%s' "$KEYSTORE_BASE64" |
+        base64 --decode > android/app/upload-keystore.jks
+
+      test -s android/app/upload-keystore.jks
+
+      python3 - <<'PY'
+      from pathlib import Path
+      import os
+
+      values = {
+          "storePassword": os.environ["STORE_PASSWORD"],
+          "keyPassword": os.environ["KEY_PASSWORD"],
+          "keyAlias": os.environ["KEY_ALIAS"],
+          "storeFile": "app/upload-keystore.jks",
+      }
 
-          echo "=== GRADLE PROPERTIES ==="
-          cat android/gradle.properties
+      Path("android/key.properties").write_text(
+          "".join(
+              f"{key}={value}\n"
+              for key, value in values.items()
+          ),
+          encoding="utf-8"
+      )
 
-          echo "[OK] Gradle properties ready."
+      print("[OK] key.properties dibuat.")
+      PY
 
-      # 8. RESTORE GRADLE WRAPPER
-      - name: Restore Android Gradle Wrapper
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          WRAPPER_DIR="android/gradle/wrapper"
-          WRAPPER_JAR="$WRAPPER_DIR/gradle-wrapper.jar"
-          WRAPPER_PROPERTIES="$WRAPPER_DIR/gradle-wrapper.properties"
-
-          mkdir -p "$WRAPPER_DIR"
+      test -s android/key.properties
 
-          VERSION="8.9"
-          TAG="v8.9.0"
+      keytool -list \
+        -keystore android/app/upload-keystore.jks \
+        -storepass "$STORE_PASSWORD" \
+        -alias "$KEY_ALIAS" \
+        >/dev/null
 
-          echo "=== RESTORE GRADLE $VERSION ==="
-
-          grep -Fq 'gradle-8.9-bin.zip' "$WRAPPER_PROPERTIES" || {
-            echo "[ERROR] Gradle wrapper bukan versi 8.9."
-            exit 1
-          }
-
-          if [ ! -s android/gradlew ]; then
-            curl -fL --retry 3 \
-              "https://raw.githubusercontent.com/gradle/gradle/${TAG}/gradlew" \
-              -o android/gradlew
-          fi
-
-          if [ ! -s "$WRAPPER_JAR" ]; then
-            curl -fL --retry 3 \
-              "https://raw.githubusercontent.com/gradle/gradle/${TAG}/gradle/wrapper/gradle-wrapper.jar" \
-              -o "$WRAPPER_JAR"
-          fi
-
-          if [ ! -s android/gradlew.bat ]; then
-            curl -fL --retry 3 \
-              "https://raw.githubusercontent.com/gradle/gradle/${TAG}/gradlew.bat" \
-              -o android/gradlew.bat
-          fi
-
-          chmod +x android/gradlew
-
-          test -s android/gradlew
-          test -s android/gradlew.bat
-          test -s "$WRAPPER_JAR"
-
-          unzip -tq "$WRAPPER_JAR"
-
-          echo "[OK] Gradle Wrapper restored."
-
-      # 9. VERIFY ANDROID PROJECT
-      - name: Verify Android project
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          REQUIRED_FILES=(
-            android/gradlew
-            android/gradlew.bat
-            android/gradle.properties
-            android/gradle/wrapper/gradle-wrapper.jar
-            android/gradle/wrapper/gradle-wrapper.properties
-            android/settings.gradle.kts
-            android/build.gradle.kts
-            android/app/build.gradle.kts
-            android/app/src/main/AndroidManifest.xml
-          )
-
-          for FILE in "${REQUIRED_FILES[@]}"; do
-            test -s "$FILE" || {
-              echo "[ERROR] File hilang: $FILE"
-              exit 1
-            }
-
-            echo "[OK] $FILE"
-          done
-
-          chmod +x android/gradlew
-
-          echo "[OK] Android project verified."
-
-      # 10. CONFIGURE RELEASE SIGNING
-      - name: Configure release signing
-        shell: bash
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-        run: |
-          set -Eeuo pipefail
-
-          echo "=== CONFIGURE RELEASE SIGNING ==="
-
-          for NAME in \
-            KEYSTORE_BASE64 \
-            KEY_ALIAS \
-            KEY_PASSWORD \
-            STORE_PASSWORD
-          do
-            if [ -z "${!NAME:-}" ]; then
-              echo "[ERROR] GitHub Secret $NAME belum diisi."
-              exit 1
-            fi
-          done
-
-          mkdir -p android/app
-
-          printf '%s' "$KEYSTORE_BASE64" |
-            base64 --decode > android/app/upload-keystore.jks
-
-          test -s android/app/upload-keystore.jks
-
-          python3 - <<'PY'
-          from pathlib import Path
-          import os
-
-          values = {
-              "storePassword": os.environ["STORE_PASSWORD"],
-              "keyPassword": os.environ["KEY_PASSWORD"],
-              "keyAlias": os.environ["KEY_ALIAS"],
-              "storeFile": "app/upload-keystore.jks",
-          }
-
-          Path("android/key.properties").write_text(
-              "".join(
-                  f"{key}={value}\n"
-                  for key, value in values.items()
-              ),
-              encoding="utf-8"
-          )
+      echo "[OK] Keystore valid."
 
-          print("[OK] key.properties dibuat.")
-          PY
+  # 11. VERIFY SIGNING
+  - name: Verify release signing
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          test -s android/key.properties
-
-          keytool -list \
-            -keystore android/app/upload-keystore.jks \
-            -storepass "$STORE_PASSWORD" \
-            -alias "$KEY_ALIAS" \
-            >/dev/null
+      test -s android/key.properties
+      test -s android/app/upload-keystore.jks
 
-          echo "[OK] Keystore valid."
+      echo "[OK] Release signing siap."
 
-      # 11. VERIFY SIGNING
-      - name: Verify release signing
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+  # 12. FLUTTER DEPENDENCIES
+  - name: Install Flutter dependencies
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          test -s android/key.properties
-          test -s android/app/upload-keystore.jks
+      flutter pub get
 
-          echo "[OK] Release signing siap."
+      echo "[OK] Dependencies berhasil dipasang."
 
-      # 12. FLUTTER DEPENDENCIES
-      - name: Install Flutter dependencies
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+  # 13. DART ANALYZE
+  - name: Analyze Flutter project
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          flutter pub get
+      flutter analyze --no-pub
 
-          echo "[OK] Dependencies berhasil dipasang."
+      echo "[OK] Flutter analyze selesai."
 
-      # 13. DART ANALYZE
-      - name: Analyze Flutter project
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+  # 14. VERIFY GRADLE + AGP + KOTLIN
+  - name: Verify Gradle configuration
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-          flutter analyze --no-pub
+      echo "=== CHECK GRADLE WRAPPER ==="
 
-          echo "[OK] Flutter analyze selesai."
+      grep -F \
+        'gradle-8.11.1-bin.zip' \
+        android/gradle/wrapper/gradle-wrapper.properties
 
-      # 14. VERIFY GRADLE + AGP + KOTLIN
-      - name: Verify Gradle configuration
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+      echo "=== CHECK AGP ==="
 
-          echo "=== CURRENT DIRECTORY ==="
-          pwd
+      grep -F \
+        'version "8.7.3"' \
+        android/settings.gradle.kts
 
-          echo "=== GRADLE WRAPPER ==="
-          cat android/gradle/wrapper/gradle-wrapper.properties
+      echo "=== CHECK KOTLIN ==="
 
-          echo "=== SETTINGS GRADLE ==="
-          cat android/settings.gradle.kts
+      grep -F \
+        'version "2.1.0"' \
+        android/settings.gradle.kts
 
-          echo "=== APP GRADLE PLUGINS ==="
-          grep -nE \
-            'com.android.application|org.jetbrains.kotlin.android|dev.flutter.flutter-gradle-plugin' \
-            android/app/build.gradle.kts || true
+      echo "=== CHECK FLUTTER GRADLE PLUGIN ==="
 
-          echo "=== GRADLE PROPERTIES ==="
-          cat android/gradle.properties
+      grep -F \
+        'dev.flutter.flutter-gradle-plugin' \
+        android/app/build.gradle.kts
 
-          echo "=== GRADLE VERSION ==="
+      echo "=== GRADLE VERSION ==="
 
-          (
-            cd android
-            ./gradlew --version
-          )
+      (
+        cd android
+        ./gradlew --no-daemon --console=plain --version
+      )
 
-          echo "=== RUN GRADLE TASKS ==="
+      echo "=== RUN GRADLE TASKS ==="
 
-          set +e
+      set +e
 
-          (
-            cd android
+      (
+        cd android
 
-            ./gradlew --stop >/dev/null 2>&1 || true
+        ./gradlew --stop >/dev/null 2>&1 || true
 
-            ./gradlew \
-              --no-daemon \
-              --stacktrace \
-              --console=plain \
-              tasks \
-              > /tmp/gradle-tasks.log 2>&1
-          )
+        ./gradlew \
+          --no-daemon \
+          --stacktrace \
+          --console=plain \
+          tasks
+      ) > /tmp/gradle-tasks.log 2>&1
 
-          RC=$?
+      RC=$?
 
-          set -e
+      set -e
 
-          if [ "$RC" -ne 0 ]; then
+      if [ "$RC" -ne 0 ]; then
+        echo "================================"
+        echo "RINGKASAN ERROR GRADLE"
+        echo "================================"
 
-            echo "================================"
-            echo "RINGKASAN ERROR GRADLE"
-            echo "================================"
+        grep -nEi \
+          'FAILURE:|Caused by:|DependencyVersionChecker|DependencyValidationException|requires|minimum|maximum|incompatible|AGP|Gradle|Kotlin|Could not|Plugin' \
+          /tmp/gradle-tasks.log | head -n 80 || true
 
-            grep -nEi \
-              'FAILURE:|Caused by:|DependencyVersionChecker|requires|minimum|maximum|incompatible|AGP|Gradle|Kotlin|Could not|Plugin' \
-              /tmp/gradle-tasks.log | head -n 80 || true
+        echo "================================"
+        echo "100 BARIS TERAKHIR"
+        echo "================================"
 
-            echo "================================"
-            echo "100 BARIS TERAKHIR"
-            echo "================================"
+        tail -n 100 /tmp/gradle-tasks.log
 
-            tail -n 100 /tmp/gradle-tasks.log
+        exit "$RC"
+      fi
 
-            exit "$RC"
-          fi
+      echo "[SUCCESS] Gradle configuration verified."
 
-          echo "[SUCCESS] Gradle configuration verified."
+  # 15. BUILD SIGNED APK + AAB
+  - name: Build release APK and AAB
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-      # 15. BUILD SIGNED APK + AAB
-      - name: Build release APK and AAB
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+      echo "=== BUILD RELEASE APK ==="
 
-          echo "=== BUILD RELEASE APK ==="
+      flutter build apk \
+        --release \
+        --no-pub
 
-          flutter build apk \
-            --release \
-            --no-pub
+      test -s build/app/outputs/flutter-apk/app-release.apk
 
-          test -s build/app/outputs/flutter-apk/app-release.apk
+      echo "[OK] APK berhasil dibuat."
 
-          echo "[OK] APK berhasil dibuat."
+      echo "=== BUILD RELEASE AAB ==="
 
-          echo "=== BUILD RELEASE AAB ==="
+      flutter build appbundle \
+        --release \
+        --no-pub
 
-          flutter build appbundle \
-            --release \
-            --no-pub
+      test -s build/app/outputs/bundle/release/app-release.aab
 
-          test -s build/app/outputs/bundle/release/app-release.aab
+      echo "[OK] AAB berhasil dibuat."
 
-          echo "[OK] AAB berhasil dibuat."
+  # 16. VERIFY RELEASE OUTPUT
+  - name: Verify release artifacts
+    shell: bash
+    run: |
+      set -Eeuo pipefail
 
-      # 16. VERIFY RELEASE OUTPUT
-      - name: Verify release artifacts
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+      APK="build/app/outputs/flutter-apk/app-release.apk"
+      AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          AAB="build/app/outputs/bundle/release/app-release.aab"
+      test -s "$APK"
+      test -s "$AAB"
 
-          test -s "$APK"
-          test -s "$AAB"
+      echo "=== APK ==="
+      ls -lh "$APK"
 
-          echo "=== APK ==="
-          ls -lh "$APK"
+      echo "=== AAB ==="
+      ls -lh "$AAB"
 
-          echo "=== AAB ==="
-          ls -lh "$AAB"
+      echo "[SUCCESS] NUR QALBU APK AND AAB READY."
 
-          echo "[SUCCESS] NUR QALBU APK AND AAB READY."
-
-      # 17. UPLOAD APK + AAB
-      - name: Upload APK and AAB
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nur-Qalbu-Android-Release
-          path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 30
+  # 17. UPLOAD APK + AAB
+  - name: Upload APK and AAB
+    uses: actions/upload-artifact@v4
+    with:
+      name: Nur-Qalbu-Android-Release
+      path: |
+        build/app/outputs/flutter-apk/app-release.apk
+        build/app/outputs/bundle/release/app-release.aab
+      if-no-files-found: error
+      retention-days: 30
