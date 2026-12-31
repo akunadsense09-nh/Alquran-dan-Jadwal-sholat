@@ -1,41 +1,77 @@
 
 #!/usr/bin/env bash
 
-set -euo pipefail
+set -Eeuo pipefail
+
+# ==========================================
+# NUR QALBU - GRADLE EXECUTABLE
+# ==========================================
 
 GRADLE_VERSION="9.3.1"
-GRADLE_NAME="gradle-${GRADLE_VERSION}-bin"
-GRADLE_URL="https://services.gradle.org/distributions/${GRADLE_NAME}.zip"
+GRADLE_ARCHIVE="gradle-${GRADLE_VERSION}-bin.zip"
+GRADLE_FOLDER="gradle-${GRADLE_VERSION}"
 
-GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
-GRADLE_DIR="${GRADLE_HOME}/manual/${GRADLE_NAME}"
-GRADLE_BIN="${GRADLE_DIR}/bin/gradle"
+GRADLE_USER_HOME="${GRADLE_USER_HOME:-${HOME}/.gradle}"
 
-echo "======================================"
-echo " NUR QALBU - GRADLE LAUNCHER"
-echo " Gradle version: ${GRADLE_VERSION}"
-echo "======================================"
+INSTALL_DIR="${GRADLE_USER_HOME}/nur-qalbu"
+GRADLE_HOME="${INSTALL_DIR}/${GRADLE_FOLDER}"
+GRADLE_BIN="${GRADLE_HOME}/bin/gradle"
 
+DOWNLOAD_URL="https://services.gradle.org/distributions/${GRADLE_ARCHIVE}"
+
+echo "=========================================="
+echo " NUR QALBU ANDROID BUILD"
+echo " Gradle ${GRADLE_VERSION}"
+echo "=========================================="
+
+# Check required tools
+for command in curl unzip java; do
+    if ! command -v "$command" >/dev/null 2>&1; then
+        echo "ERROR: Required command not found: $command"
+        exit 1
+    fi
+done
+
+# Check Java
+java -version
+
+# Download Gradle if not installed
 if [ ! -x "$GRADLE_BIN" ]; then
-    echo "Downloading Gradle ${GRADLE_VERSION}..."
 
-    mkdir -p "${GRADLE_HOME}/manual"
+    echo "Installing Gradle ${GRADLE_VERSION}..."
 
-    TEMP_ZIP="${GRADLE_HOME}/manual/${GRADLE_NAME}.zip"
+    mkdir -p "$INSTALL_DIR"
 
-    curl -fL --retry 3 "$GRADLE_URL" -o "$TEMP_ZIP"
+    TEMP_FILE="${INSTALL_DIR}/${GRADLE_ARCHIVE}"
+
+    curl \
+        --fail \
+        --location \
+        --retry 3 \
+        --retry-delay 3 \
+        "$DOWNLOAD_URL" \
+        --output "$TEMP_FILE"
 
     echo "Extracting Gradle..."
 
-    unzip -q -o "$TEMP_ZIP" -d "${GRADLE_HOME}/manual"
+    unzip -q -o "$TEMP_FILE" -d "$INSTALL_DIR"
 
-    rm -f "$TEMP_ZIP"
+    rm -f "$TEMP_FILE"
+
 fi
 
+# Verify Gradle executable
 if [ ! -x "$GRADLE_BIN" ]; then
-    echo "ERROR: Gradle executable not found."
+    echo "ERROR: Gradle executable was not installed."
     exit 1
 fi
 
-echo "Starting Gradle..."
+# Display version
+echo "Verifying Gradle installation..."
+
+"$GRADLE_BIN" --version
+
+# Run requested Gradle task
+echo "Running Gradle command..."
+
 exec "$GRADLE_BIN" "$@"
