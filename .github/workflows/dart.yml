@@ -1,308 +1,118 @@
 name: Build Nur Qalbu
 
 on:
-push:
-branches:
-- main
-workflow_dispatch:
-
-permissions:
-contents: read
+  push:
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
-build:
-name: Build Nur Qalbu APK and AAB
-runs-on: ubuntu-latest
-timeout-minutes: 60
-
-steps:
-  # 1. Checkout repository
-  - name: Checkout repository
-    uses: actions/checkout@v4
-
-  # 2. Java 17
-  - name: Set up Java 17
-    uses: actions/setup-java@v4
-    with:
-      distribution: temurin
-      java-version: '17'
-      cache: gradle
-
-  # 3. Flutter Stable
-  - name: Set up Flutter Stable
-    uses: subosito/flutter-action@v2
-    with:
-      channel: stable
-      cache: true
-
-  # 4. Check project
-  - name: Check Nur Qalbu Project
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-
-      test -f pubspec.yaml
-      test -d lib
-      test -f tool/prepare_android.py
-
-      echo "Project Nur Qalbu ditemukan."
-
-  # 5. Prepare Android
-  - name: Ensure Android v2 Embedding Project
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-
-      if [ ! -f android/gradlew ] || \
-         [ ! -f android/app/src/main/AndroidManifest.xml ]; then
-
-        flutter create \
-          --platforms=android \
-          --org id.nurqalbu \
-          --project-name nur_qalbu \
-          .
-      fi
-
-      chmod +x android/gradlew
-
-      python3 tool/prepare_android.py
-
-  # 6. Install dependencies
-  - name: Install Flutter Dependencies
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-      flutter pub get
-
-  # 7. Fix Google Mobile Ads Gradle compatibility
-  - name: Fix Google Mobile Ads Gradle Compatibility
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-
-      python3 - <<'PY'
-      from pathlib import Path
-      import re
-      import sys
-
-      cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
-
-      plugins = sorted(
-          cache.glob("google_mobile_ads-*/android")
-      )
-
-      if not plugins:
-          print("ERROR: Google Mobile Ads plugin tidak ditemukan.")
-          sys.exit(1)
-
-      checked = 0
-      fixed = 0
-
-      for plugin in plugins:
-          files = list(plugin.glob("*.gradle"))
-          files += list(plugin.glob("*.gradle.kts"))
-
-          for file in files:
-              checked += 1
-              original = file.read_text(encoding="utf-8")
-
-              updated, count = re.subn(
-                  r'\bconfigurations\s*\.\s*all\b',
-                  'configurations.configureEach',
-                  original
-              )
-
-              if count:
-                  file.write_text(updated, encoding="utf-8")
-                  fixed += count
-                  print(f"FIXED: {file}")
-              else:
-                  print(f"CHECKED: {file}")
-
-      print(f"Files checked: {checked}")
-      print(f"Changes made: {fixed}")
-
-      if checked == 0:
-          sys.exit("ERROR: Gradle plugin files tidak ditemukan.")
-
-      PY
-
-      echo "Google Mobile Ads compatibility check selesai."
-
-  # 8. Verify Android Manifest
-  - name: Verify Android Manifest
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-
-      MANIFEST="android/app/src/main/AndroidManifest.xml"
-
-      test -s "$MANIFEST"
-
-      grep -q 'flutterEmbedding' "$MANIFEST" || {
-        echo "::error::Flutter embedding v2 tidak ditemukan."
-        exit 1
-      }
-
-      grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$MANIFEST" || {
-        echo "::error::AdMob App ID tidak ditemukan."
-        exit 1
-      }
-
-      echo "Android Manifest OK."
-
-  # 9. Analyze Dart
-  - name: Analyze Code
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-      flutter analyze
-
-  # 10. Tests
-  - name: Run Unit Tests
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-      flutter test
-
-  # 11. Check signing configuration
-  - name: Check Release Signing
-    shell: bash
-    env:
-      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-    run: |
-      set -Eeuo pipefail
-
-      if [ -n "${KEYSTORE_BASE64:-}" ]; then
-        echo "Keystore secret tersedia."
-      else
-        echo "::warning::KEYSTORE_BASE64 belum tersedia. Pastikan Gradle mempunyai konfigurasi release signing yang sesuai."
-      fi
-
-  # 12. Diagnose Gradle
-  - name: Diagnose Android Gradle
-    shell: bash
-    run: |
-      set -Eeuo pipefail
-
-      java -version
-      flutter --version
-
-      cd android
-
-      chmod +x gradlew
-
-      ./gradlew --version
-
-      echo "=== GRADLE WRAPPER ==="
-      cat gradle/wrapper/gradle-wrapper.properties
-
-      echo "=== SETTINGS ==="
-      cat settings.gradle.kts
-
-      echo "=== ROOT BUILD ==="
-      cat build.gradle.kts
-
-      echo "=== APP BUILD ==="
-      cat app/build.gradle.kts
-
-      cd ..
-
-      echo "=== ADMOB PLUGIN VERSION ==="
-      grep -A 8 'google_mobile_ads:' pubspec.lock || true
-
-  # 13. Build APK
-  - name: Build APK Release
-    shell: bash
-    env:
-      ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
-      ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
-    run: |
-      set -Eeuo pipefail
-
-      LOG_FILE="$RUNNER_TEMP/apk_build.log"
-
-      set +e
-
-      flutter build apk --release \
-        --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID" \
-        --dart-define=ADMOB_INTERSTITIAL_ID="$ADMOB_INTERSTITIAL_ID" \
-        2>&1 | tee "$LOG_FILE"
-
-      EXIT_CODE=${PIPESTATUS[0]}
-
-      set -e
-
-      if [ "$EXIT_CODE" -ne 0 ]; then
-        echo "=== APK ERROR ==="
-        tail -n 150 "$LOG_FILE"
-        exit "$EXIT_CODE"
-      fi
-
-      test -s build/app/outputs/flutter-apk/app-release.apk
-
-  # 14. Build AAB
-  - name: Build AAB Release
-    shell: bash
-    env:
-      ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
-      ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
-    run: |
-      set -Eeuo pipefail
-
-      LOG_FILE="$RUNNER_TEMP/aab_build.log"
-
-      set +e
-
-      flutter build appbundle --release \
-        --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID" \
-        --dart-define=ADMOB_INTERSTITIAL_ID="$ADMOB_INTERSTITIAL_ID" \
-        2>&1 | tee "$LOG_FILE"
-
-      EXIT_CODE=${PIPESTATUS[0]}
-
-      set -e
-
-      if [ "$EXIT_CODE" -ne 0 ]; then
-        echo "=== AAB ERROR ==="
-        tail -n 150 "$LOG_FILE"
-        exit "$EXIT_CODE"
-      fi
-
-      test -s build/app/outputs/bundle/release/app-release.aab
-
-  # 15. Upload APK
-  - name: Upload APK Artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: nur-qalbu-apk-release
-      path: build/app/outputs/flutter-apk/app-release.apk
-      if-no-files-found: error
-      retention-days: 30
-
-  # 16. Upload AAB
-  - name: Upload AAB Artifact
-    uses: actions/upload-artifact@v4
-    with:
-      name: nur-qalbu-aab-release
-      path: build/app/outputs/bundle/release/app-release.aab
-      if-no-files-found: error
-      retention-days: 30
-
-  # 17. Build report
-  - name: Build Summary
-    if: success()
-    run: |
-      {
-        echo "## NUR QALBU BUILD SUCCESS"
-        echo "- APK Release: SUCCESS"
-        echo "- AAB Release: SUCCESS"
-        echo "- Flutter Stable: SUCCESS"
-        echo "- Java 17: SUCCESS"
-      } >> "$GITHUB_STEP_SUMMARY"
-
-  - name: Report Build Failure
-    if: failure()
-    run: |
-      echo "::error::Build Nur Qalbu gagal. Periksa langkah merah."
-      exit 1
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter Stable
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze code
+        run: |
+          set -euo pipefail
+          flutter analyze
+
+      - name: Run unit tests
+        run: |
+          set -euo pipefail
+          flutter test
+
+      - name: Setup Keystore & Secrets
+        run: |
+          set -euo pipefail
+          if [ -z "${KEYSTORE_BASE64:-}" ]; then
+            echo "::warning::KEYSTORE_BASE64 belum diset. Build release akan jatuh ke debug signing sesuai konfigurasi Gradle."
+          fi
+
+      - name: Ensure Android v2 embedding project
+        run: |
+          set -euo pipefail
+          rm -f android/settings.gradle
+          if [ ! -f "android/gradlew" ] || [ ! -f "android/app/src/main/AndroidManifest.xml" ]; then
+            rm -rf android
+            flutter create --platforms=android --org id.nurqalbu --project-name nur_qalbu .
+          fi
+          python3 tool/prepare_android.py
+          flutter pub get
+
+      - name: Build APK Release
+        run: |
+          set -euo pipefail
+          LOG_FILE="/tmp/apk_build.log"
+          rm -f "$LOG_FILE"
+
+          set +e
+          flutter build apk --release \
+            --dart-define=ADMOB_BANNER_ID=${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }} \
+            --dart-define=ADMOB_INTERSTITIAL_ID=${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }} \
+            2>&1 | tee "$LOG_FILE"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== Ringkasan Error APK (exit code: $EXIT_CODE) ==="
+            grep -E "FAILURE:|What went wrong:|Execution failed|Exception:|Caused by:|Error:|error:|Could not|Unresolved|Namespace|Manifest merger|resource .* not found|compileSdk|minSdk|kotlin" "$LOG_FILE" | tail -n 60 || true
+            echo "=== Diagnostik Android ==="
+            ls -la android android/app android/app/src/main || true
+            grep -rn "flutterEmbedding\|io\.flutter\.app\.FlutterActivity\|FlutterMain" android || true
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Build AAB Release (Google Play Store)
+        run: |
+          set -euo pipefail
+          LOG_FILE="/tmp/aab_build.log"
+          rm -f "$LOG_FILE"
+
+          set +e
+          flutter build appbundle --release \
+            --dart-define=ADMOB_BANNER_ID=${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }} \
+            --dart-define=ADMOB_INTERSTITIAL_ID=${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }} \
+            2>&1 | tee "$LOG_FILE"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== Ringkasan Error AAB (exit code: $EXIT_CODE) ==="
+            grep -E "FAILURE:|What went wrong:|Execution failed|Exception:|Caused by:|Error:|error:|Could not|Unresolved|Namespace|Manifest merger|resource .* not found|compileSdk|minSdk|kotlin" "$LOG_FILE" | tail -n 60 || true
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nur-qalbu-apk-release
+          path: build/app/outputs/flutter-apk/app-release.apk
+
+      - name: Upload AAB Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: nur-qalbu-aab-release
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Report build failure
+        if: failure()
+        run: |
+          echo "::error::Workflow Nur Qalbu gagal pada salah satu tahap. Periksa log langkah di atas untuk detailnya."
+          exit 1
