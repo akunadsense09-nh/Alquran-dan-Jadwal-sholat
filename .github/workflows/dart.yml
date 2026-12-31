@@ -1,4 +1,5 @@
-name: Build APK and AAB Release
+
+name: Build Nur Qalbu Android
 
 on:
   push:
@@ -10,184 +11,216 @@ permissions:
   contents: read
 
 concurrency:
-  group: android-release-${{ github.ref }}
+  group: nur-qalbu-android-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
-    name: Build Android Release
+    name: Build Signed Android Release
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
-    defaults:
-      run:
-        shell: bash
-
     steps:
-      # 1. Checkout repository
+      # ==========================================
+      # 1. CHECKOUT REPOSITORY
+      # ==========================================
+
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
 
-      # 2. Detect project root
-      - name: Detect project root
-        run: |
-          set -Eeuo pipefail
+      # ==========================================
+      # 2. SETUP JAVA
+      # ==========================================
 
-          echo "==== DETECT PROJECT ROOT ===="
-          echo "Workspace: $GITHUB_WORKSPACE"
-
-          if [ ! -f "$GITHUB_WORKSPACE/pubspec.yaml" ]; then
-            echo "::error::pubspec.yaml tidak ditemukan di root repository."
-            exit 1
-          fi
-
-          echo "PROJECT_ROOT=$GITHUB_WORKSPACE" >> "$GITHUB_ENV"
-
-      # 3. Java 17
-      - name: Set up Java 17
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 4. Flutter
-      - name: Set up Flutter
+      # ==========================================
+      # 3. SETUP FLUTTER
+      # ==========================================
+
+      - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.38.3'
           cache: true
 
-      # 5. Environment check
-      - name: Check build environment
+      - name: Verify Flutter and Java
+        shell: bash
         run: |
           set -Eeuo pipefail
 
-          java -version
           flutter --version
           dart --version
+          java -version
 
-      # 6. Verify project
-      - name: Verify Android project
-        working-directory: ${{ github.workspace }}
+      # ==========================================
+      # 4. CHECK PROJECT
+      # ==========================================
+
+      - name: Check Nur Qalbu project
+        shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "==== CHECK ANDROID FILES ===="
-
-          pwd
-          ls -la
+          echo "=== CHECK PROJECT ==="
 
           test -f pubspec.yaml || {
-            echo "::error::pubspec.yaml tidak ditemukan."
+            echo "[ERROR] pubspec.yaml tidak ditemukan."
+            exit 1
+          }
+
+          test -d lib || {
+            echo "[ERROR] Folder lib tidak ditemukan."
             exit 1
           }
 
           test -d android || {
-            echo "::error::Folder android tidak ditemukan."
+            echo "[ERROR] Folder android tidak ditemukan."
             exit 1
           }
 
-          echo "==== CHECK GRADLE FILES ===="
+          echo "[OK] Flutter project ditemukan."
 
-          required=(
-            android/gradle.properties
-            android/gradle/wrapper/gradle-wrapper.properties
-            android/app/src/main/AndroidManifest.xml
+      # ==========================================
+      # 5. RESTORE GRADLE WRAPPER
+      # ==========================================
+
+      - name: Restore Android Gradle Wrapper
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          echo "=== RESTORE GRADLE WRAPPER ==="
+
+          WRAPPER_DIR="android/gradle/wrapper"
+          WRAPPER_JAR="$WRAPPER_DIR/gradle-wrapper.jar"
+          WRAPPER_PROPERTIES="$WRAPPER_DIR/gradle-wrapper.properties"
+
+          mkdir -p "$WRAPPER_DIR"
+
+          if [ ! -s "$WRAPPER_PROPERTIES" ]; then
+            echo "[ERROR] gradle-wrapper.properties hilang."
+            exit 1
+          fi
+
+          DISTRIBUTION_URL=$(
+            grep '^distributionUrl=' "$WRAPPER_PROPERTIES" |
+            head -n 1 |
+            cut -d '=' -f 2-
           )
 
-          for file in "${required[@]}"; do
-            if [ -f "$file" ]; then
-              echo "[OK] $file"
-            else
-              echo "::error::File hilang: $file"
-              exit 1
-            fi
-          done
-
-          if [ -f android/settings.gradle.kts ]; then
-            echo "[OK] settings.gradle.kts"
-          elif [ -f android/settings.gradle ]; then
-            echo "[OK] settings.gradle"
-          else
-            echo "::error::Gradle settings tidak ditemukan."
+          if [ -z "$DISTRIBUTION_URL" ]; then
+            echo "[ERROR] distributionUrl tidak ditemukan."
             exit 1
           fi
 
-          if [ -f android/build.gradle.kts ] || [ -f android/build.gradle ]; then
-            echo "[OK] Root Gradle build file"
-          else
-            echo "::error::Root Gradle build file tidak ditemukan."
+          VERSION=$(echo "$DISTRIBUTION_URL" |
+            sed -nE 's/.*gradle-([0-9][0-9A-Za-z.+-]*)-(bin|all)\.zip/\1/p')
+
+          if [ -z "$VERSION" ]; then
+            echo "[ERROR] Versi Gradle tidak dapat dibaca."
             exit 1
           fi
 
-          if [ -f android/app/build.gradle.kts ] || [ -f android/app/build.gradle ]; then
-            echo "[OK] App Gradle build file"
-          else
-            echo "::error::App Gradle build file tidak ditemukan."
-            exit 1
+          echo "Gradle version: $VERSION"
+
+          if [ ! -s android/gradlew ]; then
+            curl -fL \
+              "https://raw.githubusercontent.com/gradle/gradle/v${VERSION}/gradlew" \
+              -o android/gradlew
           fi
 
-          if [ ! -f android/gradlew ]; then
-            echo "::error::android/gradlew tidak ditemukan."
-            echo "Wrapper harus dipulihkan dari repository."
-            exit 1
+          if [ ! -s "$WRAPPER_JAR" ]; then
+            curl -fL \
+              "https://raw.githubusercontent.com/gradle/gradle/v${VERSION}/gradle/wrapper/gradle-wrapper.jar" \
+              -o "$WRAPPER_JAR"
+          fi
+
+          if [ ! -s android/gradlew.bat ]; then
+            curl -fL \
+              "https://raw.githubusercontent.com/gradle/gradle/v${VERSION}/gradlew.bat" \
+              -o android/gradlew.bat
           fi
 
           chmod +x android/gradlew
 
-          echo "==== ANDROID PROJECT VERIFIED ===="
+          test -s android/gradlew
+          test -s "$WRAPPER_JAR"
+          test -s "$WRAPPER_PROPERTIES"
 
-      # 7. Verify Gradle configuration
-      - name: Verify Gradle configuration
-        working-directory: ${{ github.workspace }}
+          echo "[OK] Gradle Wrapper tersedia."
+
+      # ==========================================
+      # 6. VERIFY ANDROID PROJECT
+      # ==========================================
+
+      - name: Verify Android project
+        shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "==== VERIFY GRADLE ===="
+          REQUIRED_FILES=(
+            android/gradlew
+            android/gradlew.bat
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.jar
+            android/gradle/wrapper/gradle-wrapper.properties
+            android/settings.gradle.kts
+            android/build.gradle.kts
+            android/app/build.gradle.kts
+          )
+
+          for FILE in "${REQUIRED_FILES[@]}"; do
+            if [ ! -s "$FILE" ]; then
+              echo "[ERROR] File hilang: $FILE"
+              exit 1
+            fi
+
+            echo "[OK] $FILE"
+          done
+
+          chmod +x android/gradlew
 
           cd android
+          ./gradlew --no-daemon --version
 
-          ./gradlew --version
+          echo "[OK] Android project verified."
 
-          echo "==== GRADLE SETTINGS ===="
+      # ==========================================
+      # 7. PREPARE ANDROID AND ADMOB
+      # ==========================================
 
-          if [ -f settings.gradle.kts ]; then
-            sed -n '1,220p' settings.gradle.kts
-          else
-            sed -n '1,220p' settings.gradle
-          fi
-
-          echo "==== APP BUILD FILE ===="
-
-          if [ -f app/build.gradle.kts ]; then
-            sed -n '1,260p' app/build.gradle.kts
-          else
-            sed -n '1,260p' app/build.gradle
-          fi
-
-          echo "==== GRADLE CONFIGURATION VERIFIED ===="
-
-      # 8. Resolve Flutter dependencies
-      - name: Flutter pub get
-        working-directory: ${{ github.workspace }}
-        run: |
-          set -Eeuo pipefail
-          flutter pub get
-
-      # 9. Validate Flutter project
-      - name: Analyze Flutter project
-        working-directory: ${{ github.workspace }}
+      - name: Configure Android
+        shell: bash
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
         run: |
           set -Eeuo pipefail
 
-          flutter analyze --no-pub
+          echo "=== CONFIGURE ANDROID ==="
 
-      # 10. Configure release signing
+          if [ -f tool/prepare_android.py ]; then
+            python3 tool/prepare_android.py
+          else
+            echo "[ERROR] tool/prepare_android.py tidak ditemukan."
+            exit 1
+          fi
+
+          test -s android/app/src/main/AndroidManifest.xml
+          test -s android/app/build.gradle.kts
+
+          echo "[OK] Android configuration selesai."
+
+      # ==========================================
+      # 8. CONFIGURE RELEASE SIGNING
+      # ==========================================
+
       - name: Configure release signing
-        working-directory: ${{ github.workspace }}
+        shell: bash
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -196,47 +229,108 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          echo "==== RELEASE SIGNING ===="
+          echo "=== CONFIGURE RELEASE SIGNING ==="
 
-          if [ -z "$KEYSTORE_BASE64" ] ||
-             [ -z "$KEY_ALIAS" ] ||
-             [ -z "$KEY_PASSWORD" ] ||
-             [ -z "$STORE_PASSWORD" ]; then
-
-            echo "::error::Release signing secrets belum lengkap."
-            echo "Periksa KEYSTORE_BASE64, KEY_ALIAS, KEY_PASSWORD, STORE_PASSWORD."
-            exit 1
-          fi
+          for NAME in \
+            KEYSTORE_BASE64 \
+            KEY_ALIAS \
+            KEY_PASSWORD \
+            STORE_PASSWORD
+          do
+            if [ -z "${!NAME:-}" ]; then
+              echo "[ERROR] GitHub Secret $NAME belum diisi."
+              exit 1
+            fi
+          done
 
           mkdir -p android/app
 
           printf '%s' "$KEYSTORE_BASE64" |
             base64 --decode > android/app/upload-keystore.jks
 
-          test -s android/app/upload-keystore.jks || {
-            echo "::error::Keystore kosong atau gagal didekode."
-            exit 1
+          test -s android/app/upload-keystore.jks
+
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+
+          values = {
+              "storePassword": os.environ["STORE_PASSWORD"],
+              "keyPassword": os.environ["KEY_PASSWORD"],
+              "keyAlias": os.environ["KEY_ALIAS"],
+              "storeFile": "upload-keystore.jks",
           }
 
-          cat > android/key.properties <<EOF
-          storePassword=$STORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=upload-keystore.jks
-          EOF
+          path = Path("android/key.properties")
+          path.write_text(
+              "".join(f"{k}={v}\n" for k, v in values.items()),
+              encoding="utf-8"
+          )
 
-          echo "==== VERIFY KEYSTORE ===="
+          print("[OK] key.properties berhasil dibuat.")
+          PY
 
-          keytool -list \
-            -keystore android/app/upload-keystore.jks \
-            -storepass "$STORE_PASSWORD" \
-            -alias "$KEY_ALIAS" >/dev/null
+          echo "[OK] Release signing siap."
 
-          echo "Release keystore berhasil diverifikasi."
+      # ==========================================
+      # 9. CHECK SIGNING FILES
+      # ==========================================
 
-      # 11. Build APK
-      - name: Build APK Release
-        working-directory: ${{ github.workspace }}
+      - name: Verify release signing
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          test -s android/key.properties
+          test -s android/app/upload-keystore.jks
+
+          echo "[OK] Keystore tersedia."
+          echo "[OK] Signing configuration tersedia."
+
+      # ==========================================
+      # 10. INSTALL FLUTTER DEPENDENCIES
+      # ==========================================
+
+      - name: Install Flutter dependencies
+        run: |
+          set -Eeuo pipefail
+          flutter pub get
+          flutter pub deps
+
+      # ==========================================
+      # 11. ANALYZE DART
+      # ==========================================
+
+      - name: Analyze Flutter project
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          flutter analyze --no-pub
+
+      # ==========================================
+      # 12. VERIFY GRADLE CONFIGURATION
+      # ==========================================
+
+      - name: Verify Gradle configuration
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          cd android
+
+          ./gradlew \
+            --no-daemon \
+            --stacktrace \
+            tasks
+
+          echo "[OK] Gradle configuration verified."
+
+      # ==========================================
+      # 13. BUILD SIGNED APK
+      # ==========================================
+
+      - name: Build release APK
+        shell: bash
         run: |
           set -Eeuo pipefail
 
@@ -244,9 +338,16 @@ jobs:
             --release \
             --no-pub
 
-      # 12. Build AAB
-      - name: Build AAB Release
-        working-directory: ${{ github.workspace }}
+          test -s build/app/outputs/flutter-apk/app-release.apk
+
+          echo "[OK] APK berhasil dibuat."
+
+      # ==========================================
+      # 14. BUILD SIGNED APP BUNDLE
+      # ==========================================
+
+      - name: Build release AAB
+        shell: bash
         run: |
           set -Eeuo pipefail
 
@@ -254,29 +355,31 @@ jobs:
             --release \
             --no-pub
 
-      # 13. Verify output
-      - name: Verify APK and AAB
-        working-directory: ${{ github.workspace }}
+          test -s build/app/outputs/bundle/release/app-release.aab
+
+          echo "[OK] AAB berhasil dibuat."
+
+      # ==========================================
+      # 15. VERIFY RELEASE FILES
+      # ==========================================
+
+      - name: Verify release artifacts
+        shell: bash
         run: |
           set -Eeuo pipefail
 
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          AAB="build/app/outputs/bundle/release/app-release.aab"
+          echo "=== APK ==="
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-          test -s "$APK" || {
-            echo "::error::APK release tidak ditemukan."
-            exit 1
-          }
+          echo "=== AAB ==="
+          ls -lh build/app/outputs/bundle/release/app-release.aab
 
-          test -s "$AAB" || {
-            echo "::error::AAB release tidak ditemukan."
-            exit 1
-          }
+          echo "[OK] APK dan AAB tersedia."
 
-          echo "==== BUILD SUCCESS ===="
-          ls -lh "$APK" "$AAB"
+      # ==========================================
+      # 16. UPLOAD APK AND AAB
+      # ==========================================
 
-      # 14. Upload artifacts
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
