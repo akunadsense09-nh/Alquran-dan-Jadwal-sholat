@@ -1,25 +1,28 @@
-allprojects {
-    repositories {
-        google()
-        mavenCentral()
+// ... existing code ...
+android {
+    // ... existing code ...
+    signingConfigs {
+        create("release") {
+            val keystorePropertiesFile = rootProject.file("key.properties")
+            if (keystorePropertiesFile.exists()) {
+                val props = java.util.Properties()
+                props.load(java.io.FileInputStream(keystorePropertiesFile))
+                keyAlias = props["keyAlias"] as String?
+                keyPassword = props["keyPassword"] as String?
+                storeFile = props["storeFile"]?.let { file(it) }
+                storePassword = props["storePassword"] as String?
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // TODO: Add your own signing config for the release build.
+            // Signing with the debug keys for now, so `flutter run --release` works.
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+            isShrinkResources = false
+        }
     }
 }
-
-val newBuildDir: Directory =
-    rootProject.layout.buildDirectory
-        .dir("../../build")
-        .get()
-rootProject.layout.buildDirectory.value(newBuildDir)
-
-subprojects {
-    val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
-    project.layout.buildDirectory.value(newSubprojectBuildDir)
-}
-
-subprojects {
-    project.evaluationDependsOn(":app")
-}
-
-tasks.register<Delete>("clean") {
-    delete(rootProject.layout.buildDirectory)
-}
+// ... existing code ...
