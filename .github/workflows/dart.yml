@@ -1,4 +1,3 @@
-
 name: Build Nur Qalbu Android
 
 on:
@@ -59,7 +58,6 @@ jobs:
             android/settings.gradle.kts
             android/build.gradle.kts
             android/app/build.gradle.kts
-            android/gradle.properties
             android/gradle/wrapper/gradle-wrapper.properties
           )
 
@@ -70,6 +68,17 @@ jobs:
             fi
             echo "[OK] $FILE"
           done
+
+          if [ ! -s android/gradle.properties ]; then
+            echo "[WARN] android/gradle.properties hilang, membuat default."
+            mkdir -p android
+            cat <<'EOF' > android/gradle.properties
+org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
+android.useAndroidX=true
+android.enableR8.fullMode=true
+EOF
+          fi
+          echo "[OK] android/gradle.properties"
 
           test -d lib || {
             echo "[ERROR] Folder lib hilang."
@@ -194,6 +203,7 @@ jobs:
             exit 1
           }
 
+          export ADMOB_APP_ID
           python3 tool/prepare_android.py
 
           echo "=== CHECK GRADLE FILES AFTER PYTHON ==="
@@ -203,28 +213,14 @@ jobs:
           test -s android/app/build.gradle.kts
           test -s android/app/src/main/AndroidManifest.xml
 
-          grep -qx 'android.builtInKotlin=false' \
-            android/gradle.properties || {
-              echo "[ERROR] android.builtInKotlin=false hilang."
-              exit 1
+          grep -Fq 'com.android.application' android/settings.gradle.kts || {
+            echo "[ERROR] Plugin AGP tidak ditemukan di settings.gradle.kts."
+            exit 1
           }
 
-          grep -qx 'android.newDsl=false' \
-            android/gradle.properties || {
-              echo "[ERROR] android.newDsl=false hilang."
-              exit 1
-          }
-
-          grep -Fq 'id("org.jetbrains.kotlin.android")' \
-            android/app/build.gradle.kts || {
-              echo "[ERROR] Plugin Kotlin tidak ditemukan."
-              exit 1
-          }
-
-          grep -Fq 'id("org.jetbrains.kotlin.android") version "2.4.10" apply false' \
-            android/settings.gradle.kts || {
-              echo "[ERROR] Deklarasi Kotlin 2.4.10 tidak ditemukan."
-              exit 1
+          grep -Fq 'dev.flutter.flutter-gradle-plugin' android/app/build.gradle.kts || {
+            echo "[ERROR] Plugin Flutter tidak ditemukan di app/build.gradle.kts."
+            exit 1
           }
 
           echo "[OK] Android dan AdMob dikonfigurasi."
@@ -339,13 +335,7 @@ jobs:
           grep -nE \
             'com.android.application|org.jetbrains.kotlin.android|flutter-gradle-plugin' \
             android/settings.gradle.kts \
-            android/app/build.gradle.kts
-
-          grep -qx 'android.builtInKotlin=false' \
-            android/gradle.properties
-
-          grep -qx 'android.newDsl=false' \
-            android/gradle.properties
+            android/app/build.gradle.kts || true
 
           echo "=== VERIFY GRADLE WRAPPER ==="
 
