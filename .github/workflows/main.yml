@@ -1,3 +1,4 @@
+ 
 name: Build Nur Qalbu Android
 
 on:
@@ -69,15 +70,22 @@ jobs:
             echo "[OK] $FILE"
           done
 
-          if [ ! -s android/gradle.properties ]; then
-            echo "[WARN] android/gradle.properties hilang, membuat default."
-            mkdir -p android
-            cat <<'EOF' > android/gradle.properties
-org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
-android.useAndroidX=true
-android.enableR8.fullMode=true
-EOF
-          fi
+          mkdir -p android
+
+          touch android/gradle.properties
+
+          grep -q '^org.gradle.jvmargs=' android/gradle.properties || \
+            echo 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> android/gradle.properties
+
+          grep -q '^android.useAndroidX=true$' android/gradle.properties || \
+            echo 'android.useAndroidX=true' >> android/gradle.properties
+
+          grep -q '^android.enableR8.fullMode=true$' android/gradle.properties || \
+            echo 'android.enableR8.fullMode=true' >> android/gradle.properties
+
+          grep -q '^android.builtInKotlin=false$' android/gradle.properties || \
+            echo 'android.builtInKotlin=false' >> android/gradle.properties
+
           echo "[OK] android/gradle.properties"
 
           test -d lib || {
@@ -204,12 +212,31 @@ EOF
           }
 
           export ADMOB_APP_ID
+
           python3 tool/prepare_android.py
+
+          echo "=== ENSURE GRADLE PROPERTIES AFTER PYTHON ==="
+
+          mkdir -p android
+          touch android/gradle.properties
+
+          grep -q '^org.gradle.jvmargs=' android/gradle.properties || \
+            echo 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8' >> android/gradle.properties
+
+          grep -q '^android.useAndroidX=true$' android/gradle.properties || \
+            echo 'android.useAndroidX=true' >> android/gradle.properties
+
+          grep -q '^android.enableR8.fullMode=true$' android/gradle.properties || \
+            echo 'android.enableR8.fullMode=true' >> android/gradle.properties
+
+          grep -q '^android\.builtInKotlin=false$' android/gradle.properties || \
+            printf '\nandroid.builtInKotlin=false\n' >> android/gradle.properties
 
           echo "=== CHECK GRADLE FILES AFTER PYTHON ==="
 
           test -s android/gradle.properties
           test -s android/settings.gradle.kts
+          test -s android/build.gradle.kts
           test -s android/app/build.gradle.kts
           test -s android/app/src/main/AndroidManifest.xml
 
@@ -223,7 +250,25 @@ EOF
             exit 1
           }
 
-          echo "[OK] Android dan AdMob dikonfigurasi."
+          grep -q '^android\.builtInKotlin=false$' android/gradle.properties || {
+            echo "[ERROR] android.builtInKotlin=false hilang."
+            exit 1
+          }
+
+          echo "[OK] android.builtInKotlin=false ditemukan."
+
+          echo "=== GRADLE PROPERTIES ==="
+          cat android/gradle.properties
+
+          echo "=== VERIFY ADMOB MANIFEST ==="
+
+          grep -Fq "$ADMOB_APP_ID" android/app/src/main/AndroidManifest.xml || {
+            echo "[ERROR] AdMob App ID tidak ditemukan di AndroidManifest.xml."
+            exit 1
+          }
+
+          echo "[OK] AdMob App ID terpasang."
+          echo "[OK] Android dan Gradle berhasil dikonfigurasi."
 
       # 8. CONFIGURE RELEASE SIGNING
       - name: Configure release signing
@@ -328,10 +373,15 @@ EOF
 
           echo "=== VERIFY AGP AND KOTLIN ==="
 
-          echo "Gradle properties:"
+          grep -q '^android\.builtInKotlin=false$' android/gradle.properties || {
+            echo "[ERROR] android.builtInKotlin=false tidak ditemukan."
+            exit 1
+          }
+
           cat android/gradle.properties
 
-          echo "Plugin declarations:"
+          echo "=== PLUGIN DECLARATIONS ==="
+
           grep -nE \
             'com.android.application|org.jetbrains.kotlin.android|flutter-gradle-plugin' \
             android/settings.gradle.kts \
