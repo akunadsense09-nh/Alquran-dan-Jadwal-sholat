@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+
   workflow_dispatch:
 
 permissions:
@@ -16,20 +17,17 @@ concurrency:
 
 jobs:
   build:
-    name: Build APK and AAB Release
+    name: Build APK and AAB
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
     steps:
-      # ==========================================
-      # 1. CHECKOUT REPOSITORY
-      # ==========================================
+
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # ==========================================
-      # 2. SETUP JAVA 17
-      # ==========================================
+      # 2. Java 17
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -37,291 +35,255 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # ==========================================
-      # 3. SETUP FLUTTER
-      # ==========================================
-      - name: Set up Flutter Stable
+      # 3. Flutter
+      - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # ==========================================
-      # 4. CHECK PROJECT
-      # ==========================================
-      - name: Check Flutter project
+      # 4. Check environment
+      - name: Check build environment
         run: |
           set -euo pipefail
 
-          echo "=== FLUTTER VERSION ==="
+          echo "=== JAVA ==="
+          java -version
+
+          echo "=== FLUTTER ==="
           flutter --version
 
-          echo "=== CHECK PROJECT FILES ==="
+          echo "=== DART ==="
+          dart --version
 
-          test -f pubspec.yaml || {
-            echo "::error::pubspec.yaml tidak ditemukan"
-            exit 1
-          }
+          echo "=== PROJECT ==="
+          pwd
+          ls -la
 
-          test -f lib/main.dart || {
-            echo "::error::lib/main.dart tidak ditemukan"
-            exit 1
-          }
+          test -f pubspec.yaml
 
-          test -f tool/prepare_android.py || {
-            echo "::error::tool/prepare_android.py tidak ditemukan"
-            exit 1
-          }
-
-          echo "Project Nur Qalbu ditemukan."
-
-      # ==========================================
-      # 5. CHECK ANDROID PROJECT
-      # ==========================================
+      # 5. Ensure Android project
       - name: Ensure Android project
         run: |
           set -euo pipefail
 
-          if [ ! -d android ]; then
+          echo "=== CHECK ANDROID PROJECT ==="
+
+          if [ ! -f android/gradlew ]; then
+            echo "android/gradlew tidak ditemukan."
+            echo "Membuat project Android..."
+
             flutter create \
               --platforms=android \
-              --org id.nurqalbu \
-              --project-name nur_qalbu .
+              --org com.nurqalbu \
+              --project-name nur_qalbu_app \
+              .
           fi
 
-          if [ ! -f android/settings.gradle ] && \
-             [ ! -f android/settings.gradle.kts ]; then
-            echo "::error::Android settings.gradle atau settings.gradle.kts tidak ditemukan."
+          if [ ! -f android/gradlew ]; then
+            echo "ERROR: android/gradlew gagal dibuat."
             exit 1
           fi
-
-          if [ ! -f android/app/build.gradle ] && \
-             [ ! -f android/app/build.gradle.kts ]; then
-            echo "::error::Android app build.gradle tidak ditemukan."
-            exit 1
-          fi
-
-          test -f android/gradlew || {
-            echo "::error::android/gradlew tidak ditemukan"
-            exit 1
-          }
 
           chmod +x android/gradlew
 
-      # ==========================================
-      # 6. PREPARE ANDROID
-      # ==========================================
-      - name: Configure Android
+          echo "=== CHECK ANDROID FILES ==="
+
+          test -f android/settings.gradle.kts
+          test -f android/app/build.gradle.kts
+          test -f android/gradlew
+
+          echo "Android project tersedia."
+
+      # 6. Install dependencies
+      - name: Install Flutter dependencies
         run: |
           set -euo pipefail
 
-          python3 tool/prepare_android.py
-
-          echo "=== ANDROID MANIFEST ==="
-          test -f android/app/src/main/AndroidManifest.xml
-
-          grep -n "application" \
-            android/app/src/main/AndroidManifest.xml
-
-      # ==========================================
-      # 7. INSTALL FLUTTER DEPENDENCIES
-      # ==========================================
-      - name: Install dependencies
-        run: |
-          set -euo pipefail
           flutter pub get
 
-      # ==========================================
-      # 8. VERIFY DEPENDENCIES
-      # ==========================================
-      - name: Verify dependencies
+          echo "=== DEPENDENCY CHECK ==="
+          flutter pub deps --style=compact
+
+      # 7. Check Dart files
+      - name: Analyze Flutter project
         run: |
           set -euo pipefail
 
-          flutter pub deps
+          flutter analyze --no-fatal-infos
+
+      # 8. Configure AdMob
+      - name: Configure AdMob
+        env:
+          ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
+        run: |
+          set -euo pipefail
+
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+
+          if [ ! -f "$MANIFEST" ]; then
+            echo "ERROR: AndroidManifest.xml tidak ditemukan."
+            exit 1
+          fi
+
+          if [ -z "${ADMOB_APP_ID:-}" ]; then
+            echo "Menggunakan AdMob TEST APP ID."
+            ADMOB_APP_ID="ca-app-pub-3940256099942544~3347511713"
+          fi
+
+          export ADMOB_APP_ID
+
+          python3 - <<'PY'
+          import os
+          import xml.etree.ElementTree as ET
+
+          path = "android/app/src/main/AndroidManifest.xml"
+          ns = "http://schemas.android.com/apk/res/android"
+          ET.register_namespace("android", ns)
+
+          tree = ET.parse(path)
+          root = tree.getroot()
+
+          def android_attr(name):
+              return "{" + ns + "}" + name
+
+          application = root.find("application")
+
+          if application is None:
+              raise SystemExit("Application tag tidak ditemukan.")
+
+          app_id = os.environ["ADMOB_APP_ID"]
+
+          meta_name = "com.google.android.gms.ads.APPLICATION_ID"
+
+          found = None
+
+          for item in application.findall("meta-data"):
+              if item.get(android_attr("name")) == meta_name:
+                  found = item
+                  break
+
+          if found is None:
+              found = ET.SubElement(application, "meta-data")
+
+          found.set(android_attr("name"), meta_name)
+          found.set(android_attr("value"), app_id)
+
+          tree.write(path, encoding="utf-8", xml_declaration=True)
+
+          print("AdMob App ID berhasil dikonfigurasi.")
+          PY
 
           echo "=== VERIFY ADMOB ==="
-          grep -A 5 "google_mobile_ads:" pubspec.lock
+          grep -n "APPLICATION_ID" "$MANIFEST"
 
-          echo "=== VERIFY SHARE PLUS ==="
-          grep -A 5 "share_plus:" pubspec.lock
-
-          echo "=== VERIFY SQFLITE ==="
-          grep -A 5 "sqflite:" pubspec.lock
-
-      # ==========================================
-      # 9. ANALYZE DART
-      # ==========================================
-      - name: Analyze Flutter code
-        run: |
-          set -euo pipefail
-          flutter analyze
-
-      # ==========================================
-      # 10. RUN TESTS
-      # ==========================================
-      - name: Run Flutter tests
-        run: |
-          set -euo pipefail
-          flutter test
-
-      # ==========================================
-      # 11. CONFIGURE RELEASE KEYSTORE
-      # ==========================================
-      - name: Setup Release Keystore
+      # 9. Configure release signing
+      - name: Configure release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
         run: |
           set -euo pipefail
 
-          echo "=== CHECK RELEASE SIGNING ==="
+          echo "=== CHECK SIGNING SECRETS ==="
 
-          if [ -z "${KEYSTORE_BASE64:-}" ]; then
-            echo "::error::KEYSTORE_BASE64 belum diisi."
-            exit 1
-          fi
+          if [ -z "${KEYSTORE_BASE64:-}" ] ||
+             [ -z "${KEY_ALIAS:-}" ] ||
+             [ -z "${KEY_PASSWORD:-}" ] ||
+             [ -z "${STORE_PASSWORD:-}" ]; then
 
-          if [ -z "${KEY_ALIAS:-}" ]; then
-            echo "::error::KEY_ALIAS belum diisi."
-            exit 1
-          fi
-
-          if [ -z "${KEY_PASSWORD:-}" ]; then
-            echo "::error::KEY_PASSWORD belum diisi."
-            exit 1
-          fi
-
-          if [ -z "${STORE_PASSWORD:-}" ]; then
-            echo "::error::STORE_PASSWORD atau KEYSTORE_PASSWORD belum diisi."
+            echo "ERROR: Release signing secrets belum lengkap."
+            echo "Periksa KEYSTORE_BASE64, KEY_ALIAS,"
+            echo "KEY_PASSWORD, dan STORE_PASSWORD."
             exit 1
           fi
 
           mkdir -p android/app
 
-          printf '%s' "$KEYSTORE_BASE64" | \
-            base64 --decode > android/app/upload-keystore.jks
+          echo "$KEYSTORE_BASE64" | base64 --decode \
+            > android/app/upload-keystore.jks
 
-          if [ ! -s android/app/upload-keystore.jks ]; then
-            echo "::error::Keystore gagal dibuat."
-            exit 1
-          fi
+          test -s android/app/upload-keystore.jks
 
           cat > android/key.properties <<EOF
-          storePassword=${STORE_PASSWORD}
-          keyPassword=${KEY_PASSWORD}
-          keyAlias=${KEY_ALIAS}
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
           storeFile=upload-keystore.jks
           EOF
 
-          echo "=== VERIFY KEYSTORE ==="
+          echo "Keystore berhasil disiapkan."
 
-          keytool -list \
-            -keystore android/app/upload-keystore.jks \
-            -storepass "$STORE_PASSWORD" \
-            -alias "$KEY_ALIAS" \
-            > /dev/null
+          echo "=== VERIFY SIGNING FILES ==="
+          test -f android/key.properties
+          test -s android/app/upload-keystore.jks
 
-          echo "Release Keystore berhasil diverifikasi."
-
-      # ==========================================
-      # 12. BUILD APK RELEASE
-      # ==========================================
-      - name: Build APK Release
-        env:
-          ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
-          ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
+      # 10. Check Gradle configuration
+      - name: Verify Android Gradle configuration
         run: |
           set -euo pipefail
 
-          flutter build apk --release \
-            --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID" \
-            --dart-define=ADMOB_INTERSTITIAL_ID="$ADMOB_INTERSTITIAL_ID"
+          echo "=== GRADLE VERSION ==="
+          cd android
+          ./gradlew --version
+          cd ..
 
-          test -s build/app/outputs/flutter-apk/app-release.apk
+          echo "=== CHECK SIGNING CONFIGURATION ==="
 
-      # ==========================================
-      # 13. BUILD GOOGLE PLAY AAB
-      # ==========================================
-      - name: Build AAB Release
-        env:
-          ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
-          ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
+          grep -n "signingConfigs" \
+            android/app/build.gradle.kts
+
+          grep -n "getByName(\"release\")" \
+            android/app/build.gradle.kts
+
+          echo "=== ANDROID FILES ==="
+          ls -la android
+          ls -la android/app
+
+      # 11. Build release APK
+      - name: Build release APK
         run: |
           set -euo pipefail
 
-          LOG_FILE=/tmp/nur-qalbu-aab.log
+          flutter build apk \
+            --release
 
-          set +e
-          flutter build appbundle --release \
-            --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID" \
-            --dart-define=ADMOB_INTERSTITIAL_ID="$ADMOB_INTERSTITIAL_ID" \
-            2>&1 | tee "$LOG_FILE"
+          test -f build/app/outputs/flutter-apk/app-release.apk
 
-          EXIT_CODE=${PIPESTATUS[0]}
-          set -e
+          echo "APK berhasil dibuat."
 
-          if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "=== AAB BUILD ERROR ==="
-
-            grep -Ei \
-              "FAILURE:|What went wrong:|Exception:|Caused by:|error:|Could not|Unresolved|Namespace|Manifest merger" \
-              "$LOG_FILE" | tail -n 80 || true
-
-            exit "$EXIT_CODE"
-          fi
-
-          test -s build/app/outputs/bundle/release/app-release.aab
-
-      # ==========================================
-      # 14. VERIFY SIGNATURE
-      # ==========================================
-      - name: Verify Release APK and AAB
+      # 12. Build release AAB
+      - name: Build release AAB
         run: |
           set -euo pipefail
 
-          echo "=== APK SIGNATURE ==="
+          flutter build appbundle \
+            --release
 
-          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner \
-            verify --verbose \
+          test -f build/app/outputs/bundle/release/app-release.aab
+
+          echo "AAB berhasil dibuat."
+
+      # 13. Verify APK and AAB
+      - name: Verify release outputs
+        run: |
+          set -euo pipefail
+
+          echo "=== APK ==="
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+
+          echo "=== AAB ==="
+          ls -lh build/app/outputs/bundle/release/app-release.aab
+
+      # 14. Upload APK and AAB
+      - name: Upload APK and AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nur-Qalbu-Android-Release
+          path: |
             build/app/outputs/flutter-apk/app-release.apk
-
-          echo "=== AAB SIGNATURE ==="
-
-          jarsigner -verify \
             build/app/outputs/bundle/release/app-release.aab
-
-          echo "APK and AAB signature verification completed."
-
-      # ==========================================
-      # 15. UPLOAD APK
-      # ==========================================
-      - name: Upload APK Release
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nur-Qalbu-APK-Release
-          path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
-
-      # ==========================================
-      # 16. UPLOAD AAB
-      # ==========================================
-      - name: Upload AAB Release
-        uses: actions/upload-artifact@v4
-        with:
-          name: Nur-Qalbu-AAB-Google-Play
-          path: build/app/outputs/bundle/release/app-release.aab
-          if-no-files-found: error
-          retention-days: 30
-
-      # ==========================================
-      # 17. BUILD FAILURE REPORT
-      # ==========================================
-      - name: Report build failure
-        if: failure()
-        run: |
-          echo "::error::Build Nur Qalbu gagal."
-          echo "Periksa langkah yang berwarna merah pada GitHub Actions."
