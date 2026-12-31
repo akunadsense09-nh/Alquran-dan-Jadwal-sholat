@@ -1,0 +1,41 @@
+
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+GRADLE_VERSION="9.3.1"
+GRADLE_NAME="gradle-${GRADLE_VERSION}-bin"
+GRADLE_URL="https://services.gradle.org/distributions/${GRADLE_NAME}.zip"
+
+GRADLE_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+GRADLE_DIR="${GRADLE_HOME}/manual/${GRADLE_NAME}"
+GRADLE_BIN="${GRADLE_DIR}/bin/gradle"
+
+echo "======================================"
+echo " NUR QALBU - GRADLE LAUNCHER"
+echo " Gradle version: ${GRADLE_VERSION}"
+echo "======================================"
+
+if [ ! -x "$GRADLE_BIN" ]; then
+    echo "Downloading Gradle ${GRADLE_VERSION}..."
+
+    mkdir -p "${GRADLE_HOME}/manual"
+
+    TEMP_ZIP="${GRADLE_HOME}/manual/${GRADLE_NAME}.zip"
+
+    curl -fL --retry 3 "$GRADLE_URL" -o "$TEMP_ZIP"
+
+    echo "Extracting Gradle..."
+
+    unzip -q -o "$TEMP_ZIP" -d "${GRADLE_HOME}/manual"
+
+    rm -f "$TEMP_ZIP"
+fi
+
+if [ ! -x "$GRADLE_BIN" ]; then
+    echo "ERROR: Gradle executable not found."
+    exit 1
+fi
+
+echo "Starting Gradle..."
+exec "$GRADLE_BIN" "$@"
