@@ -1,4 +1,3 @@
-
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -7,6 +6,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// ========================================
+// RELEASE SIGNING
+// ========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
@@ -17,28 +20,20 @@ if (keystorePropertiesFile.exists()) {
     }
 }
 
-val releaseKeyAlias =
-    keystoreProperties.getProperty("keyAlias")
-
-val releaseKeyPassword =
-    keystoreProperties.getProperty("keyPassword")
-
-val releaseStorePassword =
-    keystoreProperties.getProperty("storePassword")
-
-val releaseStoreFile =
-    keystoreProperties.getProperty("storeFile")
+val hasReleaseSigning =
+    keystorePropertiesFile.exists() &&
+    !keystoreProperties.getProperty("storeFile").isNullOrBlank() &&
+    !keystoreProperties.getProperty("storePassword").isNullOrBlank() &&
+    !keystoreProperties.getProperty("keyAlias").isNullOrBlank() &&
+    !keystoreProperties.getProperty("keyPassword").isNullOrBlank()
 
 android {
+
     namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
 
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
+    ndkVersion = flutter.ndkVersion
 
     defaultConfig {
         applicationId = "com.nurqalbu.nur_qalbu_app"
@@ -50,41 +45,50 @@ android {
         versionName = flutter.versionName
     }
 
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlin {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+        }
+    }
+
     signingConfigs {
-        create("release") {
-            if (!releaseKeyAlias.isNullOrBlank()) {
-                keyAlias = releaseKeyAlias
-            }
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(
+                    keystoreProperties.getProperty("storeFile")
+                )
 
-            if (!releaseKeyPassword.isNullOrBlank()) {
-                keyPassword = releaseKeyPassword
-            }
+                storePassword =
+                    keystoreProperties.getProperty("storePassword")
 
-            if (!releaseStorePassword.isNullOrBlank()) {
-                storePassword = releaseStorePassword
-            }
+                keyAlias =
+                    keystoreProperties.getProperty("keyAlias")
 
-            if (!releaseStoreFile.isNullOrBlank()) {
-                storeFile = rootProject.file(releaseStoreFile)
+                keyPassword =
+                    keystoreProperties.getProperty("keyPassword")
             }
         }
     }
 
     buildTypes {
-        getByName("debug") {
-        }
 
-        getByName("release") {
-            signingConfig = signingConfigs.getByName("release")
+        release {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+
             isMinifyEnabled = false
             isShrinkResources = false
         }
-    }
-}
 
-kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
+        debug {
+            isMinifyEnabled = false
+        }
     }
 }
 
