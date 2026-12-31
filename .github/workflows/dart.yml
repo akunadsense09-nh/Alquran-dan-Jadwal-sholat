@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build APK and AAB
+    name: Build APK and AAB Release
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -35,11 +35,12 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # 3. Flutter
+      # 3. Flutter 3.50.3
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.50.3'
           cache: true
 
       # 4. Check environment
@@ -47,72 +48,87 @@ jobs:
         run: |
           set -euo pipefail
 
-          echo "=== JAVA ==="
+          echo "===== JAVA ====="
           java -version
 
-          echo "=== FLUTTER ==="
+          echo "===== FLUTTER ====="
           flutter --version
 
-          echo "=== DART ==="
+          echo "===== DART ====="
           dart --version
 
-          echo "=== PROJECT ==="
+          echo "===== PROJECT ====="
           pwd
           ls -la
 
           test -f pubspec.yaml
 
-      # 5. Ensure Android project
-      - name: Ensure Android project
+      # 5. Verify Android project
+      - name: Verify Android project
         run: |
           set -euo pipefail
 
-          echo "=== CHECK ANDROID PROJECT ==="
+          echo "===== CHECK ANDROID FILES ====="
 
-          if [ ! -f android/gradlew ]; then
-            echo "android/gradlew tidak ditemukan."
-            echo "Membuat project Android..."
-
-            flutter create \
-              --platforms=android \
-              --org com.nurqalbu \
-              --project-name nur_qalbu_app \
-              .
-          fi
-
-          if [ ! -f android/gradlew ]; then
-            echo "ERROR: android/gradlew gagal dibuat."
-            exit 1
-          fi
+          test -f android/settings.gradle.kts
+          test -f android/build.gradle.kts
+          test -f android/app/build.gradle.kts
+          test -f android/gradlew
+          test -f android/gradle/wrapper/gradle-wrapper.properties
+          test -f android/app/src/main/AndroidManifest.xml
 
           chmod +x android/gradlew
 
-          echo "=== CHECK ANDROID FILES ==="
+          echo "Android project lengkap."
 
-          test -f android/settings.gradle.kts
-          test -f android/app/build.gradle.kts
-          test -f android/gradlew
+      # 6. Verify Gradle versions
+      - name: Verify Gradle configuration
+        run: |
+          set -euo pipefail
 
-          echo "Android project tersedia."
+          echo "===== CHECK AGP ====="
 
-      # 6. Install dependencies
+          grep -q 'version "9.1.1"' android/settings.gradle.kts
+
+          echo "AGP 9.1.1 ditemukan."
+
+          echo "===== CHECK GRADLE WRAPPER ====="
+
+          grep -q 'gradle-9.5.0-all.zip' \
+            android/gradle/wrapper/gradle-wrapper.properties
+
+          echo "Gradle 9.5.0 ditemukan."
+
+          echo "===== CHECK KOTLIN ====="
+
+          grep -q '2.4.10' android/settings.gradle.kts
+
+          echo "Kotlin 2.4.10 ditemukan."
+
+          echo "===== GRADLE VERSION ====="
+
+          cd android
+          ./gradlew --version
+          cd ..
+
+      # 7. Install dependencies
       - name: Install Flutter dependencies
         run: |
           set -euo pipefail
 
           flutter pub get
 
-          echo "=== DEPENDENCY CHECK ==="
+          echo "===== DEPENDENCIES ====="
           flutter pub deps --style=compact
 
-      # 7. Check Dart files
+      # 8. Analyze Flutter
       - name: Analyze Flutter project
         run: |
           set -euo pipefail
 
           flutter analyze --no-fatal-infos
 
-      # 8. Configure AdMob
+      # 9. Configure AdMob
       - name: Configure AdMob
         env:
           ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID }}
@@ -121,14 +137,14 @@ jobs:
 
           MANIFEST="android/app/src/main/AndroidManifest.xml"
 
-          if [ ! -f "$MANIFEST" ]; then
-            echo "ERROR: AndroidManifest.xml tidak ditemukan."
+          if [ -z "${ADMOB_APP_ID:-}" ]; then
+            echo "ERROR: ADMOB_APP_ID belum diatur."
             exit 1
           fi
 
-          if [ -z "${ADMOB_APP_ID:-}" ]; then
-            echo "Menggunakan AdMob TEST APP ID."
-            ADMOB_APP_ID="ca-app-pub-3940256099942544~3347511713"
+          if ! [[ "$ADMOB_APP_ID" =~ ^ca-app-pub-[0-9]+~[0-9]+$ ]]; then
+            echo "ERROR: Format AdMob App ID tidak valid."
+            exit 1
           fi
 
           export ADMOB_APP_ID
@@ -138,46 +154,49 @@ jobs:
           import xml.etree.ElementTree as ET
 
           path = "android/app/src/main/AndroidManifest.xml"
+
           ns = "http://schemas.android.com/apk/res/android"
+
           ET.register_namespace("android", ns)
 
           tree = ET.parse(path)
           root = tree.getroot()
 
-          def android_attr(name):
-              return "{" + ns + "}" + name
-
           application = root.find("application")
 
           if application is None:
-              raise SystemExit("Application tag tidak ditemukan.")
+              raise SystemExit("Application tidak ditemukan.")
 
-          app_id = os.environ["ADMOB_APP_ID"]
+          attr_name = "{" + ns + "}name"
+          attr_value = "{" + ns + "}value"
 
-          meta_name = "com.google.android.gms.ads.APPLICATION_ID"
+          admob_name = "com.google.android.gms.ads.APPLICATION_ID"
 
-          found = None
+          meta = None
 
           for item in application.findall("meta-data"):
-              if item.get(android_attr("name")) == meta_name:
-                  found = item
+              if item.get(attr_name) == admob_name:
+                  meta = item
                   break
 
-          if found is None:
-              found = ET.SubElement(application, "meta-data")
+          if meta is None:
+              meta = ET.SubElement(application, "meta-data")
 
-          found.set(android_attr("name"), meta_name)
-          found.set(android_attr("value"), app_id)
+          meta.set(attr_name, admob_name)
+          meta.set(attr_value, os.environ["ADMOB_APP_ID"])
 
-          tree.write(path, encoding="utf-8", xml_declaration=True)
+          tree.write(
+              path,
+              encoding="utf-8",
+              xml_declaration=True
+          )
 
           print("AdMob App ID berhasil dikonfigurasi.")
           PY
 
-          echo "=== VERIFY ADMOB ==="
-          grep -n "APPLICATION_ID" "$MANIFEST"
+          echo "AdMob berhasil disiapkan."
 
-      # 9. Configure release signing
+      # 10. Configure release signing
       - name: Configure release signing
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -187,7 +206,7 @@ jobs:
         run: |
           set -euo pipefail
 
-          echo "=== CHECK SIGNING SECRETS ==="
+          echo "===== CHECK SIGNING SECRETS ====="
 
           if [ -z "${KEYSTORE_BASE64:-}" ] ||
              [ -z "${KEY_ALIAS:-}" ] ||
@@ -195,89 +214,114 @@ jobs:
              [ -z "${STORE_PASSWORD:-}" ]; then
 
             echo "ERROR: Release signing secrets belum lengkap."
-            echo "Periksa KEYSTORE_BASE64, KEY_ALIAS,"
-            echo "KEY_PASSWORD, dan STORE_PASSWORD."
             exit 1
           fi
 
           mkdir -p android/app
 
-          echo "$KEYSTORE_BASE64" | base64 --decode \
+          printf '%s' "$KEYSTORE_BASE64" \
+            | base64 --decode \
             > android/app/upload-keystore.jks
 
           test -s android/app/upload-keystore.jks
 
-          cat > android/key.properties <<EOF
-          storePassword=$STORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=upload-keystore.jks
-          EOF
+          echo "===== VERIFY KEYSTORE ====="
 
-          echo "Keystore berhasil disiapkan."
+          keytool -list \
+            -keystore android/app/upload-keystore.jks \
+            -storepass "$STORE_PASSWORD" \
+            -alias "$KEY_ALIAS"
 
-          echo "=== VERIFY SIGNING FILES ==="
-          test -f android/key.properties
-          test -s android/app/upload-keystore.jks
+          echo "===== CREATE KEY PROPERTIES ====="
 
-      # 10. Check Gradle configuration
-      - name: Verify Android Gradle configuration
+          {
+            printf 'storePassword=%s\n' "$STORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=upload-keystore.jks\n'
+          } > android/key.properties
+
+          test -s android/key.properties
+
+          echo "Release signing berhasil disiapkan."
+
+      # 11. Verify signing configuration
+      - name: Verify signing configuration
         run: |
           set -euo pipefail
 
-          echo "=== GRADLE VERSION ==="
-          cd android
-          ./gradlew --version
-          cd ..
+          echo "===== CHECK SIGNING ====="
 
-          echo "=== CHECK SIGNING CONFIGURATION ==="
+          test -s android/key.properties
+          test -s android/app/upload-keystore.jks
 
-          grep -n "signingConfigs" \
+          grep -q 'signingConfigs' \
             android/app/build.gradle.kts
 
-          grep -n "getByName(\"release\")" \
+          grep -q 'getByName("release")' \
             android/app/build.gradle.kts
 
-          echo "=== ANDROID FILES ==="
-          ls -la android
-          ls -la android/app
+          echo "Signing configuration ditemukan."
 
-      # 11. Build release APK
+      # 12. Build release APK
       - name: Build release APK
         run: |
           set -euo pipefail
 
-          flutter build apk \
-            --release
+          flutter build apk --release
 
-          test -f build/app/outputs/flutter-apk/app-release.apk
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+
+          test -s "$APK"
 
           echo "APK berhasil dibuat."
+          ls -lh "$APK"
 
-      # 12. Build release AAB
+      # 13. Verify APK signature
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" \
+            -name apksigner -type f | sort -V | tail -n 1)"
+
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner tidak ditemukan."
+            exit 1
+          fi
+
+          "$APKSIGNER" verify --verbose "$APK"
+
+          echo "APK signature valid."
+
+      # 14. Build release AAB
       - name: Build release AAB
         run: |
           set -euo pipefail
 
-          flutter build appbundle \
-            --release
+          flutter build appbundle --release
 
-          test -f build/app/outputs/bundle/release/app-release.aab
+          AAB="build/app/outputs/bundle/release/app-release.aab"
+
+          test -s "$AAB"
 
           echo "AAB berhasil dibuat."
+          ls -lh "$AAB"
 
-      # 13. Verify APK and AAB
-      - name: Verify release outputs
+      # 15. Verify AAB signature
+      - name: Verify AAB signature
         run: |
           set -euo pipefail
 
-          echo "=== APK ==="
-          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          echo "=== AAB ==="
-          ls -lh build/app/outputs/bundle/release/app-release.aab
+          jarsigner -verify -verbose -certs "$AAB"
 
-      # 14. Upload APK and AAB
+          echo "AAB signature berhasil diverifikasi."
+
+      # 16. Upload APK and AAB
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
@@ -287,3 +331,19 @@ jobs:
             build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
+
+      # 17. Build summary
+      - name: Build summary
+        if: success()
+        run: |
+          echo "=================================="
+          echo "       NUR QALBU BUILD SUKSES"
+          echo "=================================="
+
+          echo "APK:"
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
+
+          echo "AAB:"
+          ls -lh build/app/outputs/bundle/release/app-release.aab
+
+          echo "=================================="
