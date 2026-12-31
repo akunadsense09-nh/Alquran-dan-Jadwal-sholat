@@ -1,6 +1,8 @@
 
 pluginManagement {
+
     val flutterSdkPath = run {
+
         val properties = java.util.Properties()
 
         val localPropertiesFile = file("local.properties")
@@ -22,7 +24,9 @@ pluginManagement {
         flutterSdkPath
     }
 
-    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+    includeBuild(
+        "$flutterSdkPath/packages/flutter_tools/gradle"
+    )
 
     repositories {
         google()
@@ -31,14 +35,17 @@ pluginManagement {
     }
 }
 
+// ==========================================
+// PLUGIN MANAGEMENT
+// AGP 9.1.1 BUILT-IN KOTLIN
+// ==========================================
+
 plugins {
+
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
 
-    // Android Gradle Plugin
     id("com.android.application") version "9.1.1" apply false
 
-    // Kotlin Gradle Plugin
-    id("org.jetbrains.kotlin.android") version "2.4.10" apply false
 }
 
 include(":app")
