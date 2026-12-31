@@ -6,16 +6,15 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
-  flutter: '>=3.16.0'
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
 
 dependencies:
   flutter:
     sdk: flutter
 
-  cupertino_icons: ^1.0.8
-
   # UI dan tampilan
+  cupertino_icons: ^1.0.8
   google_fonts: ^6.2.1
 
   # Monetisasi AdMob
@@ -49,8 +48,8 @@ dependencies:
   # Penyimpanan pengaturan
   shared_preferences: ^2.2.3
 
-  # Audio murottal
-  audioplayers: ^6.5.1
+  # Audio murottal - kompatibel Kotlin bawaan AGP 9
+  audioplayers: ^6.8.1
 
 dev_dependencies:
   flutter_test:
