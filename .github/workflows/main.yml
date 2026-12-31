@@ -72,11 +72,9 @@ jobs:
             echo "[OK] $FILE"
           done
 
-          # Izinkan Gradle 8.x, 9.x, atau 10.x
           grep -qE "gradle-(8\.|9\.|10\.)" \
             android/gradle/wrapper/gradle-wrapper.properties
 
-          # Izinkan AGP 8.x, 9.x, atau 10.x
           grep -qE 'com\.android\.application.*"(8\.|9\.|10\.)' \
             android/settings.gradle.kts
 
@@ -105,11 +103,13 @@ jobs:
           echo "Flutter SDK: $FLUTTER_ROOT"
           echo "Android SDK: $ANDROID_HOME"
 
-      # 7. Install Flutter dependencies
+      # 7. Clean old pub-cache & resolve dependencies
       - name: Flutter Pub Get
         shell: bash
         run: |
           set -Eeuo pipefail
+          rm -rf "${HOME}/.pub-cache/hosted/pub.dev/audioplayers_android-5.3.0"
+          rm -f pubspec.lock
           flutter clean
           flutter pub get
           flutter pub deps
@@ -154,4 +154,61 @@ jobs:
 
       # 10. Configure release signing
       - name: Configure release signing
-        shell:
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -Eeuo pipefail
+
+          MISSING=()
+
+          [[ -n "${KEYSTORE_BASE64:-}" ]] || MISSING+=("KEYSTORE_BASE64")
+          [[ -n "${KEY_ALIAS:-}" ]] || MISSING+=("KEY_ALIAS")
+          [[ -n "${KEY_PASSWORD:-}" ]] || MISSING+=("KEY_PASSWORD")
+          [[ -n "${STORE_PASSWORD:-}" ]] || MISSING+=("STORE_PASSWORD or KEYSTORE_PASSWORD")
+
+          if (( ${#MISSING[@]} > 0 )); then
+            echo "::error::Release signing secrets are incomplete."
+            printf 'Missing: %s\n' "${MISSING[@]}"
+            exit 1
+          fi
+
+          mkdir -p android/app
+
+          printf '%s' "$KEYSTORE_BASE64" \
+            | base64 --decode > android/app/upload-keystore.jks
+
+          if [[ ! -s android/app/upload-keystore.jks ]]; then
+            echo "::error::Keystore is empty or invalid."
+            exit 1
+          fi
+
+          cat > android/key.properties <<EOF
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          storeFile=upload-keystore.jks
+          EOF
+
+          echo "Release signing configured."
+
+      # 11. Build APK and AAB
+      - name: Build release APK and AAB
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          flutter build apk --release
+          flutter build appbundle --release
+
+      # 12. Upload artifacts
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: nur-qalbu-release-artifacts
+          path: |
+            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
