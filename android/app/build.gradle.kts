@@ -1,36 +1,68 @@
 
-import java.io.FileInputStream
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.application")
-    id("org.jetbrains.kotlin.android")
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// ==========================================
+// RELEASE KEYSTORE CONFIGURATION
+// ==========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 
 if (keystorePropertiesFile.exists()) {
-    FileInputStream(keystorePropertiesFile).use { input ->
-        keystoreProperties.load(input)
+    keystorePropertiesFile.inputStream().use {
+        keystoreProperties.load(it)
     }
 }
 
+// Mendukung camelCase dan UPPERCASE.
+val releaseKeyAlias =
+    keystoreProperties.getProperty("keyAlias")
+        ?: keystoreProperties.getProperty("KEY_ALIAS")
+
+val releaseKeyPassword =
+    keystoreProperties.getProperty("keyPassword")
+        ?: keystoreProperties.getProperty("KEY_PASSWORD")
+
+val releaseStorePassword =
+    keystoreProperties.getProperty("storePassword")
+        ?: keystoreProperties.getProperty("STORE_PASSWORD")
+
+val releaseStoreFile =
+    keystoreProperties.getProperty("storeFile")
+        ?: keystoreProperties.getProperty("STORE_FILE")
+
+// ==========================================
+// ANDROID CONFIGURATION
+// ==========================================
+
 android {
-    namespace = "id.nurqalbu.app"
+
+    namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    // ======================================
+    // JAVA 17
+    // ======================================
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    // ======================================
+    // DEFAULT CONFIGURATION
+    // ======================================
+
     defaultConfig {
-        applicationId = "id.nurqalbu.app"
+        applicationId = "com.nurqalbu.nur_qalbu_app"
 
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
@@ -39,70 +71,66 @@ android {
         versionName = flutter.versionName
     }
 
+    // ======================================
+    // RELEASE SIGNING
+    // ======================================
+
     signingConfigs {
+
         create("release") {
 
-            val aliasValue =
-                keystoreProperties.getProperty("keyAlias")
-
-            val keyPasswordValue =
-                keystoreProperties.getProperty("keyPassword")
-
-            val storePasswordValue =
-                keystoreProperties.getProperty("storePassword")
-
-            val storeFileValue =
-                keystoreProperties.getProperty("storeFile")
-
-            require(!aliasValue.isNullOrBlank()) {
-                "keyAlias belum diisi di android/key.properties"
+            if (!releaseKeyAlias.isNullOrBlank()) {
+                keyAlias = releaseKeyAlias
             }
 
-            require(!keyPasswordValue.isNullOrBlank()) {
-                "keyPassword belum diisi di android/key.properties"
+            if (!releaseKeyPassword.isNullOrBlank()) {
+                keyPassword = releaseKeyPassword
             }
 
-            require(!storePasswordValue.isNullOrBlank()) {
-                "storePassword belum diisi di android/key.properties"
+            if (!releaseStorePassword.isNullOrBlank()) {
+                storePassword = releaseStorePassword
             }
 
-            require(!storeFileValue.isNullOrBlank()) {
-                "storeFile belum diisi di android/key.properties"
+            if (!releaseStoreFile.isNullOrBlank()) {
+                storeFile = rootProject.file(releaseStoreFile)
             }
-
-            val releaseKeystore = rootProject.file(storeFileValue)
-
-            require(releaseKeystore.exists()) {
-                "File keystore tidak ditemukan: $storeFileValue"
-            }
-
-            keyAlias = aliasValue
-            keyPassword = keyPasswordValue
-            storePassword = storePasswordValue
-            storeFile = releaseKeystore
         }
     }
 
+    // ======================================
+    // BUILD TYPES
+    // ======================================
+
     buildTypes {
 
-        release {
+        getByName("debug") {
+            // Menggunakan debug signing bawaan Android.
+        }
+
+        getByName("release") {
+
             signingConfig = signingConfigs.getByName("release")
 
             isMinifyEnabled = false
             isShrinkResources = false
         }
-
-        debug {
-            isMinifyEnabled = false
-        }
     }
 }
+
+// ==========================================
+// BUILT-IN KOTLIN CONFIGURATION
+// AGP 9.1.1
+// ==========================================
 
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
+
+// ==========================================
+// FLUTTER CONFIGURATION
+// ==========================================
 
 flutter {
     source = "../.."
