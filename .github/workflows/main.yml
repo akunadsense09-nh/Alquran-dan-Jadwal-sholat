@@ -21,12 +21,11 @@ jobs:
     timeout-minutes: 90
 
     steps:
-
       # 1. Checkout
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Java 17
+      # 2. Java
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
@@ -34,7 +33,7 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # 3. Flutter 3.50.4
+      # 3. Flutter
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -57,14 +56,12 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          REQUIRED_FILES=(
-            pubspec.yaml
-            android/settings.gradle.kts
-            android/build.gradle.kts
+          for FILE in \
+            pubspec.yaml \
+            android/settings.gradle.kts \
+            android/build.gradle.kts \
             android/app/build.gradle.kts
-          )
-
-          for FILE in "${REQUIRED_FILES[@]}"; do
+          do
             test -f "$FILE" || {
               echo "::error::Missing file: $FILE"
               exit 1
@@ -81,8 +78,7 @@ jobs:
           set -Eeuo pipefail
 
           FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
-          FLUTTER_ROOT="$(dirname "$FLUTTER_BIN")/.."
-          FLUTTER_ROOT="$(cd "$FLUTTER_ROOT" && pwd)"
+          FLUTTER_ROOT="$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)"
 
           mkdir -p android
 
@@ -92,9 +88,8 @@ jobs:
           } > android/local.properties
 
           echo "Flutter SDK: $FLUTTER_ROOT"
-          echo "Android SDK: $ANDROID_HOME"
 
-      # 7. Generate missing Gradle Wrapper
+      # 7. Generate Gradle wrapper if missing
       - name: Generate Gradle Wrapper
         shell: bash
         run: |
@@ -107,6 +102,7 @@ jobs:
              [[ ! -f "$WRAPPER_DIR/gradle-wrapper.properties" ]]; then
 
             TEMP_PROJECT="$RUNNER_TEMP/nur_qalbu_wrapper"
+
             rm -rf "$TEMP_PROJECT"
 
             flutter create \
@@ -128,33 +124,112 @@ jobs:
 
           chmod +x android/gradlew
 
-          test -s android/gradle/wrapper/gradle-wrapper.jar
+          test -s "$WRAPPER_DIR/gradle-wrapper.jar"
 
-      # 8. Configure Gradle 9.3.1
-      - name: Configure Gradle 9.3.1
+      # 8. FIX: Force compatible Android toolchain
+      - name: Fix Android Gradle and Kotlin configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          WRAPPER="android/gradle/wrapper/gradle-wrapper.properties"
+          # Pin Gradle 8.11.1
+          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          EOF
 
-          test -f "$WRAPPER"
+          # Pin AGP 8.9.1 and Kotlin 2.1.20
+          cat > android/settings.gradle.kts <<'EOF'
+          pluginManagement {
+              val flutterSdkPath = run {
+                  val properties = java.util.Properties()
+                  val localPropertiesFile = file("local.properties")
 
-          sed -i \
-            's|^distributionUrl=.*|distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip|' \
-            "$WRAPPER"
+                  require(localPropertiesFile.exists()) {
+                      "android/local.properties not found"
+                  }
 
-          grep -q 'gradle-9.3.1-bin.zip' "$WRAPPER"
+                  localPropertiesFile.inputStream().use {
+                      properties.load(it)
+                  }
 
-          echo "[OK] Gradle 9.3.1"
+                  properties.getProperty("flutter.sdk")
+                      ?: error("flutter.sdk not found")
+              }
 
-      # 9. Update audio dependency and resolve packages
-      - name: Update and verify audio dependencies
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          plugins {
+              id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+              id("com.android.application") version "8.9.1" apply false
+              id("org.jetbrains.kotlin.android") version "2.1.20" apply false
+          }
+
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+
+          include(":app")
+          EOF
+
+          # Ensure app uses separate Kotlin plugin
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          path = Path("android/app/build.gradle.kts")
+          source = path.read_text(encoding="utf-8")
+
+          plugins = '''plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+              id("dev.flutter.flutter-gradle-plugin")
+          }'''
+
+          pattern = r'(?s)^plugins\s*\{.*?\}'
+
+          if re.search(pattern, source):
+              source = re.sub(pattern, plugins, source, count=1)
+          else:
+              source = plugins + "\n\n" + source
+
+          path.write_text(source, encoding="utf-8")
+          print("[OK] Android application plugins configured")
+          PY
+
+          echo "[OK] Gradle 8.11.1"
+          echo "[OK] AGP 8.9.1"
+          echo "[OK] Kotlin 2.1.20"
+
+      # 9. Configure Gradle properties
+      - name: Configure Gradle properties
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          echo "Updating audioplayers..."
+          cat > android/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=2G -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8
+          android.useAndroidX=true
+          EOF
+
+      # 10. Resolve dependencies
+      - name: Resolve Flutter dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
 
           flutter pub get
 
@@ -166,52 +241,43 @@ jobs:
 
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
 
-          data = json.loads(
-              Path("/tmp/nonexistent").read_text()
-          ) if False else json.loads(
-              Path(__import__("os").environ["RUNNER_TEMP"] + "/pub-deps.json")
-              .read_text()
-          )
+          path = Path(os.environ["RUNNER_TEMP"]) / "pub-deps.json"
+          data = json.loads(path.read_text())
 
           packages = {
               item["name"]: item["version"]
               for item in data["packages"]
           }
 
+          def version_tuple(value):
+              return tuple(
+                  int(x)
+                  for x in value.split("+")[0].split(".")[:3]
+              )
+
           for name in ("audioplayers", "audioplayers_android"):
               version = packages.get(name)
 
               if not version:
-                  raise SystemExit(
-                      f"ERROR: {name} is not installed."
-                  )
+                  raise SystemExit(f"ERROR: {name} missing")
 
               print(f"{name}: {version}")
 
-          def version_tuple(value):
-              return tuple(int(x) for x in value.split("+")[0].split(".")[:3])
-
           if version_tuple(packages["audioplayers"]) < (6, 8, 0):
-              raise SystemExit(
-                  "ERROR: audioplayers must be at least 6.8.0. "
-                  "Update pubspec.yaml."
-              )
+              raise SystemExit("audioplayers 6.8.0 or newer required")
 
           if version_tuple(packages["audioplayers_android"]) < (5, 3, 0):
-              raise SystemExit(
-                  "ERROR: audioplayers_android must be at least 5.3.0."
-              )
+              raise SystemExit("audioplayers_android 5.3.0 or newer required")
 
-          print("Audio dependency verification passed.")
+          print("[OK] Audio dependencies")
           PY
-
-          flutter pub deps --style=compact
 
           test -s .dart_tool/package_config.json
 
-      # 10. Configure AdMob
+      # 11. Configure AdMob
       - name: Configure Android and AdMob
         shell: bash
         env:
@@ -223,69 +289,48 @@ jobs:
 
             if [[ -z "${ADMOB_APP_ID:-}" ]]; then
               export ADMOB_APP_ID="ca-app-pub-3940256099942544~3347511713"
-              echo "::warning::Using Google test AdMob App ID."
+              echo "::warning::Using Google test AdMob App ID"
             fi
 
             python3 tool/prepare_android.py
           else
-            echo "::notice::prepare_android.py not found."
+            echo "::notice::prepare_android.py not found"
           fi
 
-      # 11. Verify Android files
+      # 12. Verify Android toolchain
       - name: Verify Android configuration
         shell: bash
         run: |
           set -Eeuo pipefail
 
-          REQUIRED_FILES=(
+          grep -q 'com.android.application.*8.9.1' \
             android/settings.gradle.kts
-            android/build.gradle.kts
-            android/app/build.gradle.kts
-            android/app/src/main/AndroidManifest.xml
-            android/gradlew
-            android/gradle/wrapper/gradle-wrapper.jar
-            android/gradle/wrapper/gradle-wrapper.properties
-          )
 
-          for FILE in "${REQUIRED_FILES[@]}"; do
-            test -f "$FILE" || {
-              echo "::error::Missing $FILE"
+          grep -q 'org.jetbrains.kotlin.android.*2.1.20' \
+            android/settings.gradle.kts
+
+          grep -q 'gradle-8.11.1-bin.zip' \
+            android/gradle/wrapper/gradle-wrapper.properties
+
+          grep -q 'org.jetbrains.kotlin.android' \
+            android/app/build.gradle.kts
+
+          for FILE in \
+            android/app/build.gradle.kts \
+            android/app/src/main/AndroidManifest.xml \
+            android/gradle/wrapper/gradle-wrapper.jar
+          do
+            test -s "$FILE" || {
+              echo "::error::Missing or empty $FILE"
               exit 1
             }
-            echo "[OK] $FILE"
           done
 
-          chmod +x android/gradlew
+          echo "[OK] AGP 8.9.1"
+          echo "[OK] Gradle 8.11.1"
+          echo "[OK] Kotlin 2.1.20"
 
-      # 12. Verify AGP and Kotlin configuration
-      - name: Verify Android plugin configuration
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          grep -q 'com.android.application.*9.1.1' \
-            android/settings.gradle.kts
-
-          if grep -q 'org.jetbrains.kotlin.android' \
-            android/settings.gradle.kts; then
-            echo "::error::Remove separate Kotlin plugin for AGP 9."
-            exit 1
-          fi
-
-          if grep -q 'org.jetbrains.kotlin.android' \
-            android/app/build.gradle.kts; then
-            echo "::error::Remove separate Kotlin plugin from app."
-            exit 1
-          fi
-
-          grep -q 'gradle-9.3.1-bin.zip' \
-            android/gradle/wrapper/gradle-wrapper.properties
-
-          echo "[OK] AGP 9.1.1"
-          echo "[OK] Gradle 9.3.1"
-          echo "[OK] Built-in Kotlin configuration"
-
-      # 13. Verify Gradle tasks
+      # 13. Verify Gradle
       - name: Verify Gradle configuration
         shell: bash
         run: |
@@ -297,7 +342,7 @@ jobs:
 
           ./gradlew tasks --no-daemon
 
-          echo "Gradle verification passed."
+          echo "[OK] Gradle project configuration"
 
       # 14. Configure release signing
       - name: Configure release signing
@@ -342,7 +387,7 @@ jobs:
           storeFile=upload-keystore.jks
           EOF
 
-          echo "Release signing configured."
+          echo "[OK] Release signing configured"
 
       # 15. Build APK
       - name: Build release APK
@@ -355,7 +400,7 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
 
           test -s "$APK" || {
-            echo "::error::APK was not generated."
+            echo "::error::APK was not generated"
             exit 1
           }
 
@@ -372,7 +417,7 @@ jobs:
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
           test -s "$AAB" || {
-            echo "::error::AAB was not generated."
+            echo "::error::AAB was not generated"
             exit 1
           }
 
@@ -396,4 +441,5 @@ jobs:
           echo "=================================="
           echo "NUR QALBU BUILD SUCCESS"
           echo "=================================="
-          echo "APK and AAB generated successfully."
+          echo "Release APK: SUCCESS"
+          echo "Release AAB: SUCCESS"
