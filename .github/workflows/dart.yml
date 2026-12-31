@@ -18,9 +18,10 @@ jobs:
   build:
     name: Build Signed Android Release
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
 
     steps:
+
       # ==========================================
       # 1. CHECKOUT REPOSITORY
       # ==========================================
@@ -29,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
 
       # ==========================================
-      # 2. SETUP JAVA
+      # 2. SETUP JAVA 17
       # ==========================================
 
       - name: Setup Java 17
@@ -68,7 +69,7 @@ jobs:
 
           echo "=== CHECK PROJECT ==="
 
-          test -f pubspec.yaml || {
+          test -s pubspec.yaml || {
             echo "[ERROR] pubspec.yaml tidak ditemukan."
             exit 1
           }
@@ -78,12 +79,17 @@ jobs:
             exit 1
           }
 
-          test -d android || {
-            echo "[ERROR] Folder android tidak ditemukan."
+          test -f android/settings.gradle.kts || {
+            echo "[ERROR] settings.gradle.kts tidak ditemukan."
             exit 1
           }
 
-          echo "[OK] Flutter project ditemukan."
+          test -f android/app/build.gradle.kts || {
+            echo "[ERROR] app/build.gradle.kts tidak ditemukan."
+            exit 1
+          }
+
+          echo "[OK] Nur Qalbu project ditemukan."
 
       # ==========================================
       # 5. RESTORE GRADLE WRAPPER
@@ -113,35 +119,30 @@ jobs:
             cut -d '=' -f 2-
           )
 
-          if [ -z "$DISTRIBUTION_URL" ]; then
-            echo "[ERROR] distributionUrl tidak ditemukan."
-            exit 1
-          fi
-
           VERSION=$(echo "$DISTRIBUTION_URL" |
-            sed -nE 's/.*gradle-([0-9][0-9A-Za-z.+-]*)-(bin|all)\.zip/\1/p')
+            sed -nE 's/.*gradle-([0-9][0-9A-Za-z.+-]*)-(bin|all)\.zip.*/\1/p')
 
           if [ -z "$VERSION" ]; then
-            echo "[ERROR] Versi Gradle tidak dapat dibaca."
+            echo "[ERROR] Versi Gradle tidak ditemukan."
             exit 1
           fi
 
           echo "Gradle version: $VERSION"
 
           if [ ! -s android/gradlew ]; then
-            curl -fL \
+            curl -fL --retry 3 \
               "https://raw.githubusercontent.com/gradle/gradle/v${VERSION}/gradlew" \
               -o android/gradlew
           fi
 
           if [ ! -s "$WRAPPER_JAR" ]; then
-            curl -fL \
+            curl -fL --retry 3 \
               "https://raw.githubusercontent.com/gradle/gradle/v${VERSION}/gradle/wrapper/gradle-wrapper.jar" \
               -o "$WRAPPER_JAR"
           fi
 
           if [ ! -s android/gradlew.bat ]; then
-            curl -fL \
+            curl -fL --retry 3 \
               "https://raw.githubusercontent.com/gradle/gradle/v${VERSION}/gradlew.bat" \
               -o android/gradlew.bat
           fi
@@ -149,10 +150,13 @@ jobs:
           chmod +x android/gradlew
 
           test -s android/gradlew
+          test -s android/gradlew.bat
           test -s "$WRAPPER_JAR"
           test -s "$WRAPPER_PROPERTIES"
 
-          echo "[OK] Gradle Wrapper tersedia."
+          unzip -tq "$WRAPPER_JAR"
+
+          echo "[OK] Gradle Wrapper berhasil diperiksa."
 
       # ==========================================
       # 6. VERIFY ANDROID PROJECT
@@ -162,6 +166,8 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
+          echo "=== VERIFY ANDROID PROJECT ==="
 
           REQUIRED_FILES=(
             android/gradlew
@@ -186,12 +192,13 @@ jobs:
           chmod +x android/gradlew
 
           cd android
+
           ./gradlew --no-daemon --version
 
           echo "[OK] Android project verified."
 
       # ==========================================
-      # 7. PREPARE ANDROID AND ADMOB
+      # 7. CONFIGURE ANDROID AND ADMOB
       # ==========================================
 
       - name: Configure Android
@@ -203,17 +210,22 @@ jobs:
 
           echo "=== CONFIGURE ANDROID ==="
 
-          if [ -f tool/prepare_android.py ]; then
-            python3 tool/prepare_android.py
-          else
+          if [ -z "${ADMOB_APP_ID:-}" ]; then
+            echo "[ERROR] ADMOB_APP_ID belum diisi."
+            exit 1
+          fi
+
+          if [ ! -f tool/prepare_android.py ]; then
             echo "[ERROR] tool/prepare_android.py tidak ditemukan."
             exit 1
           fi
 
+          python3 tool/prepare_android.py
+
           test -s android/app/src/main/AndroidManifest.xml
           test -s android/app/build.gradle.kts
 
-          echo "[OK] Android configuration selesai."
+          echo "[OK] Android dan AdMob dikonfigurasi."
 
       # ==========================================
       # 8. CONFIGURE RELEASE SIGNING
@@ -250,30 +262,43 @@ jobs:
 
           test -s android/app/upload-keystore.jks
 
+          # Buat key.properties secara otomatis.
           python3 - <<'PY'
-          import os
           from pathlib import Path
+          import os
 
           values = {
               "storePassword": os.environ["STORE_PASSWORD"],
               "keyPassword": os.environ["KEY_PASSWORD"],
               "keyAlias": os.environ["KEY_ALIAS"],
-              "storeFile": "upload-keystore.jks",
+              "storeFile": "app/upload-keystore.jks",
           }
 
-          path = Path("android/key.properties")
-          path.write_text(
-              "".join(f"{k}={v}\n" for k, v in values.items()),
+          Path("android/key.properties").write_text(
+              "".join(
+                  f"{key}={value}\n"
+                  for key, value in values.items()
+              ),
               encoding="utf-8"
           )
 
-          print("[OK] key.properties berhasil dibuat.")
+          print("[OK] Release signing configuration created.")
           PY
 
+          test -s android/key.properties
+
+          # Validasi password keystore dan alias.
+          keytool -list \
+            -keystore android/app/upload-keystore.jks \
+            -storepass "$STORE_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            >/dev/null
+
+          echo "[OK] Keystore dan alias valid."
           echo "[OK] Release signing siap."
 
       # ==========================================
-      # 9. CHECK SIGNING FILES
+      # 9. VERIFY RELEASE SIGNING
       # ==========================================
 
       - name: Verify release signing
@@ -284,18 +309,21 @@ jobs:
           test -s android/key.properties
           test -s android/app/upload-keystore.jks
 
-          echo "[OK] Keystore tersedia."
-          echo "[OK] Signing configuration tersedia."
+          echo "[OK] key.properties ditemukan."
+          echo "[OK] upload-keystore.jks ditemukan."
 
       # ==========================================
       # 10. INSTALL FLUTTER DEPENDENCIES
       # ==========================================
 
       - name: Install Flutter dependencies
+        shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter pub get
-          flutter pub deps
+
+          echo "[OK] Flutter dependencies installed."
 
       # ==========================================
       # 11. ANALYZE DART
@@ -305,10 +333,13 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter analyze --no-pub
 
+          echo "[OK] Flutter analysis selesai."
+
       # ==========================================
-      # 12. VERIFY GRADLE CONFIGURATION
+      # 12. VERIFY AGP 9 AND GRADLE
       # ==========================================
 
       - name: Verify Gradle configuration
@@ -316,7 +347,11 @@ jobs:
         run: |
           set -Eeuo pipefail
 
+          echo "=== VERIFY NUR QALBU AGP 9 ==="
+
           cd android
+
+          ./gradlew --stop
 
           ./gradlew \
             --no-daemon \
@@ -326,13 +361,17 @@ jobs:
           echo "[OK] Gradle configuration verified."
 
       # ==========================================
-      # 13. BUILD SIGNED APK
+      # 13. BUILD SIGNED APK AND AAB
       # ==========================================
 
-      - name: Build release APK
+      - name: Build release APK and AAB
         shell: bash
         run: |
           set -Eeuo pipefail
+
+          cd ..
+
+          echo "=== BUILD RELEASE APK ==="
 
           flutter build apk \
             --release \
@@ -342,14 +381,7 @@ jobs:
 
           echo "[OK] APK berhasil dibuat."
 
-      # ==========================================
-      # 14. BUILD SIGNED APP BUNDLE
-      # ==========================================
-
-      - name: Build release AAB
-        shell: bash
-        run: |
-          set -Eeuo pipefail
+          echo "=== BUILD RELEASE AAB ==="
 
           flutter build appbundle \
             --release \
@@ -360,7 +392,7 @@ jobs:
           echo "[OK] AAB berhasil dibuat."
 
       # ==========================================
-      # 15. VERIFY RELEASE FILES
+      # 14. VERIFY RELEASE OUTPUT
       # ==========================================
 
       - name: Verify release artifacts
@@ -368,16 +400,21 @@ jobs:
         run: |
           set -Eeuo pipefail
 
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          AAB="build/app/outputs/bundle/release/app-release.aab"
+
           echo "=== APK ==="
-          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          test -s "$APK"
+          ls -lh "$APK"
 
           echo "=== AAB ==="
-          ls -lh build/app/outputs/bundle/release/app-release.aab
+          test -s "$AAB"
+          ls -lh "$AAB"
 
-          echo "[OK] APK dan AAB tersedia."
+          echo "[SUCCESS] NUR QALBU APK AND AAB READY."
 
       # ==========================================
-      # 16. UPLOAD APK AND AAB
+      # 15. UPLOAD APK AND AAB
       # ==========================================
 
       - name: Upload APK and AAB
