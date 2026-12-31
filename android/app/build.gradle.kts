@@ -2,6 +2,10 @@
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+// ========================================
+// PLUGINS
+// ========================================
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -9,7 +13,7 @@ plugins {
 }
 
 // ========================================
-// RELEASE SIGNING
+// RELEASE SIGNING PROPERTIES
 // ========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -38,7 +42,7 @@ val hasReleaseSigning =
     storePasswordValue.isNotEmpty() &&
     keyAliasValue.isNotEmpty() &&
     keyPasswordValue.isNotEmpty() &&
-    file(storeFilePath).exists()
+    file(storeFilePath).isFile
 
 // ========================================
 // ANDROID CONFIGURATION
@@ -71,7 +75,7 @@ android {
     }
 
     // ====================================
-    // RELEASE SIGNING
+    // SIGNING CONFIGURATION
     // ====================================
 
     signingConfigs {
@@ -106,7 +110,7 @@ android {
 }
 
 // ========================================
-// KOTLIN 2.1.20 - JVM 17
+// KOTLIN COMPILER
 // ========================================
 
 kotlin {
@@ -116,7 +120,7 @@ kotlin {
 }
 
 // ========================================
-// FLUTTER CONFIGURATION
+// FLUTTER
 // ========================================
 
 flutter {
