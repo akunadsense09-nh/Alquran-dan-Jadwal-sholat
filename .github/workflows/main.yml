@@ -32,13 +32,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
-      # 3. Setup Flutter
+      # 3. Setup Flutter (cache dimatikan agar pub-cache lama tidak ter-restore)
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.4'
-          cache: true
+          cache: false
 
       # 4. Verify tools
       - name: Verify Flutter and Java
@@ -109,11 +109,17 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          rm -rf "${HOME}/.pub-cache/hosted/pub.dev/audioplayers_android-5.3.0"
+          PUB_CACHE_DIR="${PUB_CACHE:-$HOME/.pub-cache}"
+          rm -rf "${PUB_CACHE_DIR}/hosted/pub.dev/audioplayers_android-5.3.0"
           rm -f pubspec.lock
           flutter clean
           flutter pub get
           flutter pub deps
+
+          if grep -q "audioplayers_android-5.3.0" .dart_tool/package_config.json; then
+            echo "::error::package_config.json masih memakai audioplayers_android-5.3.0. Periksa dependensi lain di pubspec.yaml."
+            exit 1
+          fi
 
       # 8. Configure AdMob if preparation script exists
       - name: Configure Android and AdMob
