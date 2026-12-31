@@ -2,10 +2,6 @@
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// ========================================
-// PLUGINS
-// ========================================
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -13,7 +9,7 @@ plugins {
 }
 
 // ========================================
-// RELEASE SIGNING PROPERTIES
+// RELEASE SIGNING
 // ========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -37,51 +33,42 @@ val keyAliasValue =
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
 
+val releaseKeystore = rootProject.file("app/$storeFilePath")
+
 val hasReleaseSigning =
     storeFilePath.isNotEmpty() &&
     storePasswordValue.isNotEmpty() &&
     keyAliasValue.isNotEmpty() &&
     keyPasswordValue.isNotEmpty() &&
-    file(storeFilePath).isFile
+    releaseKeystore.exists()
 
 // ========================================
-// ANDROID CONFIGURATION
+// ANDROID
 // ========================================
 
 android {
     namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
-
     ndkVersion = flutter.ndkVersion
 
     defaultConfig {
         applicationId = "com.nurqalbu.nur_qalbu_app"
-
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
-
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
-
-    // ====================================
-    // JAVA 17
-    // ====================================
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    // ====================================
-    // SIGNING CONFIGURATION
-    // ====================================
-
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
-                storeFile = file(storeFilePath)
+                storeFile = releaseKeystore
                 storePassword = storePasswordValue
                 keyAlias = keyAliasValue
                 keyPassword = keyPasswordValue
@@ -89,16 +76,15 @@ android {
         }
     }
 
-    // ====================================
-    // BUILD TYPES
-    // ====================================
-
     buildTypes {
         release {
-            if (hasReleaseSigning) {
-                signingConfig = signingConfigs.getByName("release")
+            if (!hasReleaseSigning) {
+                throw GradleException(
+                    "Signing gagal: periksa android/key.properties dan android/app/upload-keystore.jks"
+                )
             }
 
+            signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             isShrinkResources = false
         }
@@ -110,7 +96,7 @@ android {
 }
 
 // ========================================
-// KOTLIN COMPILER
+// KOTLIN
 // ========================================
 
 kotlin {
