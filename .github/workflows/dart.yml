@@ -1,109 +1,327 @@
-name: Build Nur Qalbu
+
+name: Build Nur Qalbu Android
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nur-qalbu-android-build
+  cancel-in-progress: true
 
 jobs:
   build:
+    name: Build APK and AAB Release
     runs-on: ubuntu-latest
+    timeout-minutes: 60
 
     steps:
+      # ==========================================
+      # 1. CHECKOUT REPOSITORY
+      # ==========================================
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # ==========================================
+      # 2. SETUP JAVA 17
+      # ==========================================
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
 
+      # ==========================================
+      # 3. SETUP FLUTTER
+      # ==========================================
       - name: Set up Flutter Stable
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
+      # ==========================================
+      # 4. CHECK PROJECT
+      # ==========================================
+      - name: Check Flutter project
+        run: |
+          set -euo pipefail
 
-      - name: Analyze code
+          echo "=== FLUTTER VERSION ==="
+          flutter --version
+
+          echo "=== CHECK PROJECT FILES ==="
+
+          test -f pubspec.yaml || {
+            echo "::error::pubspec.yaml tidak ditemukan"
+            exit 1
+          }
+
+          test -f lib/main.dart || {
+            echo "::error::lib/main.dart tidak ditemukan"
+            exit 1
+          }
+
+          test -f tool/prepare_android.py || {
+            echo "::error::tool/prepare_android.py tidak ditemukan"
+            exit 1
+          }
+
+          echo "Project Nur Qalbu ditemukan."
+
+      # ==========================================
+      # 5. CHECK ANDROID PROJECT
+      # ==========================================
+      - name: Ensure Android project
+        run: |
+          set -euo pipefail
+
+          if [ ! -d android ]; then
+            flutter create \
+              --platforms=android \
+              --org id.nurqalbu \
+              --project-name nur_qalbu .
+          fi
+
+          if [ ! -f android/settings.gradle ] && \
+             [ ! -f android/settings.gradle.kts ]; then
+            echo "::error::Android settings.gradle atau settings.gradle.kts tidak ditemukan."
+            exit 1
+          fi
+
+          if [ ! -f android/app/build.gradle ] && \
+             [ ! -f android/app/build.gradle.kts ]; then
+            echo "::error::Android app build.gradle tidak ditemukan."
+            exit 1
+          fi
+
+          test -f android/gradlew || {
+            echo "::error::android/gradlew tidak ditemukan"
+            exit 1
+          }
+
+          chmod +x android/gradlew
+
+      # ==========================================
+      # 6. PREPARE ANDROID
+      # ==========================================
+      - name: Configure Android
+        run: |
+          set -euo pipefail
+
+          python3 tool/prepare_android.py
+
+          echo "=== ANDROID MANIFEST ==="
+          test -f android/app/src/main/AndroidManifest.xml
+
+          grep -n "application" \
+            android/app/src/main/AndroidManifest.xml
+
+      # ==========================================
+      # 7. INSTALL FLUTTER DEPENDENCIES
+      # ==========================================
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          flutter pub get
+
+      # ==========================================
+      # 8. VERIFY DEPENDENCIES
+      # ==========================================
+      - name: Verify dependencies
+        run: |
+          set -euo pipefail
+
+          flutter pub deps
+
+          echo "=== VERIFY ADMOB ==="
+          grep -A 5 "google_mobile_ads:" pubspec.lock
+
+          echo "=== VERIFY SHARE PLUS ==="
+          grep -A 5 "share_plus:" pubspec.lock
+
+          echo "=== VERIFY SQFLITE ==="
+          grep -A 5 "sqflite:" pubspec.lock
+
+      # ==========================================
+      # 9. ANALYZE DART
+      # ==========================================
+      - name: Analyze Flutter code
         run: |
           set -euo pipefail
           flutter analyze
 
-      - name: Run unit tests
+      # ==========================================
+      # 10. RUN TESTS
+      # ==========================================
+      - name: Run Flutter tests
         run: |
           set -euo pipefail
           flutter test
 
-      - name: Setup Keystore & Secrets
+      # ==========================================
+      # 11. CONFIGURE RELEASE KEYSTORE
+      # ==========================================
+      - name: Setup Release Keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD || secrets.KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
+
+          echo "=== CHECK RELEASE SIGNING ==="
+
           if [ -z "${KEYSTORE_BASE64:-}" ]; then
-            echo "::warning::KEYSTORE_BASE64 belum diset. Build release akan jatuh ke debug signing sesuai konfigurasi Gradle."
+            echo "::error::KEYSTORE_BASE64 belum diisi."
+            exit 1
           fi
 
-      - name: Ensure Android v2 embedding project
-        run: |
-          set -euo pipefail
-          rm -f android/settings.gradle
-          if [ ! -f "android/gradlew" ] || [ ! -f "android/app/src/main/AndroidManifest.xml" ]; then
-            rm -rf android
-            flutter create --platforms=android --org id.nurqalbu --project-name nur_qalbu .
+          if [ -z "${KEY_ALIAS:-}" ]; then
+            echo "::error::KEY_ALIAS belum diisi."
+            exit 1
           fi
-          python3 tool/prepare_android.py
-          flutter pub get
-            - name: Patch google_mobile_ads build.gradle
-        run: |
-          python3 - <<'EOF'
-          from pathlib import Path
-          import glob, re
 
-          files = glob.glob("/home/runner/.pub-cache/hosted/pub.dev/google_mobile_ads-*/android/build.gradle")
-          for path in files:
-              p = Path(path)
-              lines = p.read_text(encoding="utf-8").splitlines()
-              print(f"=== Isi baris 50-65 dari {p} ===")
-              for i in range(49, min(65, len(lines))):
-                  print(f"{i+1}: {lines[i]}")
+          if [ -z "${KEY_PASSWORD:-}" ]; then
+            echo "::error::KEY_PASSWORD belum diisi."
+            exit 1
+          fi
+
+          if [ -z "${STORE_PASSWORD:-}" ]; then
+            echo "::error::STORE_PASSWORD atau KEYSTORE_PASSWORD belum diisi."
+            exit 1
+          fi
+
+          mkdir -p android/app
+
+          printf '%s' "$KEYSTORE_BASE64" | \
+            base64 --decode > android/app/upload-keystore.jks
+
+          if [ ! -s android/app/upload-keystore.jks ]; then
+            echo "::error::Keystore gagal dibuat."
+            exit 1
+          fi
+
+          cat > android/key.properties <<EOF
+          storePassword=${STORE_PASSWORD}
+          keyPassword=${KEY_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          storeFile=upload-keystore.jks
           EOF
 
-      - name: Build AAB Release (Google Play Store)
+          echo "=== VERIFY KEYSTORE ==="
+
+          keytool -list \
+            -keystore android/app/upload-keystore.jks \
+            -storepass "$STORE_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            > /dev/null
+
+          echo "Release Keystore berhasil diverifikasi."
+
+      # ==========================================
+      # 12. BUILD APK RELEASE
+      # ==========================================
+      - name: Build APK Release
+        env:
+          ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
+          ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
         run: |
           set -euo pipefail
-          LOG_FILE="/tmp/aab_build.log"
-          rm -f "$LOG_FILE"
+
+          flutter build apk --release \
+            --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID" \
+            --dart-define=ADMOB_INTERSTITIAL_ID="$ADMOB_INTERSTITIAL_ID"
+
+          test -s build/app/outputs/flutter-apk/app-release.apk
+
+      # ==========================================
+      # 13. BUILD GOOGLE PLAY AAB
+      # ==========================================
+      - name: Build AAB Release
+        env:
+          ADMOB_BANNER_ID: ${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }}
+          ADMOB_INTERSTITIAL_ID: ${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }}
+        run: |
+          set -euo pipefail
+
+          LOG_FILE=/tmp/nur-qalbu-aab.log
 
           set +e
           flutter build appbundle --release \
-            --dart-define=ADMOB_BANNER_ID=${{ vars.ADMOB_BANNER_ID || 'ca-app-pub-3940256099942544/6300978111' }} \
-            --dart-define=ADMOB_INTERSTITIAL_ID=${{ vars.ADMOB_INTERSTITIAL_ID || 'ca-app-pub-3940256099942544/1033173712' }} \
+            --dart-define=ADMOB_BANNER_ID="$ADMOB_BANNER_ID" \
+            --dart-define=ADMOB_INTERSTITIAL_ID="$ADMOB_INTERSTITIAL_ID" \
             2>&1 | tee "$LOG_FILE"
+
           EXIT_CODE=${PIPESTATUS[0]}
           set -e
 
           if [ "$EXIT_CODE" -ne 0 ]; then
-            echo "=== Ringkasan Error AAB (exit code: $EXIT_CODE) ==="
-            grep -E "FAILURE:|What went wrong:|Execution failed|Exception:|Caused by:|Error:|error:|Could not|Unresolved|Namespace|Manifest merger|resource .* not found|compileSdk|minSdk|kotlin" "$LOG_FILE" | tail -n 60 || true
+            echo "=== AAB BUILD ERROR ==="
+
+            grep -Ei \
+              "FAILURE:|What went wrong:|Exception:|Caused by:|error:|Could not|Unresolved|Namespace|Manifest merger" \
+              "$LOG_FILE" | tail -n 80 || true
+
             exit "$EXIT_CODE"
           fi
 
-      - name: Upload APK Artifact
+          test -s build/app/outputs/bundle/release/app-release.aab
+
+      # ==========================================
+      # 14. VERIFY SIGNATURE
+      # ==========================================
+      - name: Verify Release APK and AAB
+        run: |
+          set -euo pipefail
+
+          echo "=== APK SIGNATURE ==="
+
+          $ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)/apksigner \
+            verify --verbose \
+            build/app/outputs/flutter-apk/app-release.apk
+
+          echo "=== AAB SIGNATURE ==="
+
+          jarsigner -verify \
+            build/app/outputs/bundle/release/app-release.aab
+
+          echo "APK and AAB signature verification completed."
+
+      # ==========================================
+      # 15. UPLOAD APK
+      # ==========================================
+      - name: Upload APK Release
         uses: actions/upload-artifact@v4
         with:
-          name: nur-qalbu-apk-release
+          name: Nur-Qalbu-APK-Release
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
 
-      - name: Upload AAB Artifact
+      # ==========================================
+      # 16. UPLOAD AAB
+      # ==========================================
+      - name: Upload AAB Release
         uses: actions/upload-artifact@v4
         with:
-          name: nur-qalbu-aab-release
+          name: Nur-Qalbu-AAB-Google-Play
           path: build/app/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 30
 
+      # ==========================================
+      # 17. BUILD FAILURE REPORT
+      # ==========================================
       - name: Report build failure
         if: failure()
         run: |
-          echo "::error::Workflow Nur Qalbu gagal pada salah satu tahap. Periksa log langkah di atas untuk detailnya."
-          exit 1
+          echo "::error::Build Nur Qalbu gagal."
+          echo "Periksa langkah yang berwarna merah pada GitHub Actions."
