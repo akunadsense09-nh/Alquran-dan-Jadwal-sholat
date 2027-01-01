@@ -21,11 +21,19 @@ jobs:
     timeout-minutes: 120
 
     env:
-      GRADLE_USER_HOME: ${{ runner.temp }}/gradle-clean-${{ github.run_id }}
+      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-clean-${{ github.run_id }}
 
     steps:
+      # ==========================================
+      # CHECKOUT
+      # ==========================================
+
       - name: Checkout Repository
         uses: actions/checkout@v4
+
+      # ==========================================
+      # JAVA
+      # ==========================================
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -33,12 +41,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # ==========================================
+      # FLUTTER
+      # ==========================================
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           flutter-version: '3.50.4'
           cache: true
+
+      # ==========================================
+      # CHECK PROJECT
+      # ==========================================
 
       - name: Check Project Files
         shell: bash
@@ -53,6 +69,10 @@ jobs:
 
           echo "Project files OK"
 
+      # ==========================================
+      # CLEAN GRADLE
+      # ==========================================
+
       - name: Prepare Clean Gradle Environment
         shell: bash
         run: |
@@ -61,7 +81,11 @@ jobs:
           rm -rf "$GRADLE_USER_HOME"
           mkdir -p "$GRADLE_USER_HOME"
 
-          echo "Gradle home: $GRADLE_USER_HOME"
+          echo "Clean Gradle environment ready"
+
+      # ==========================================
+      # VERIFY GRADLE
+      # ==========================================
 
       - name: Verify Gradle Wrapper
         working-directory: android
@@ -73,18 +97,39 @@ jobs:
 
           ./gradlew --stop || true
 
+      # ==========================================
+      # FLUTTER DEPENDENCIES
+      # ==========================================
+
       - name: Flutter Dependencies
+        shell: bash
         run: |
           set -euo pipefail
           flutter pub get
 
+      # ==========================================
+      # ANALYZE
+      # ==========================================
+
       - name: Run Flutter Analyze
+        shell: bash
         run: |
+          set -euo pipefail
           flutter analyze
 
+      # ==========================================
+      # TEST
+      # ==========================================
+
       - name: Run Flutter Tests
+        shell: bash
         run: |
+          set -euo pipefail
           flutter test
+
+      # ==========================================
+      # RELEASE SIGNING
+      # ==========================================
 
       - name: Configure Release Signing
         shell: bash
@@ -121,6 +166,10 @@ jobs:
 
           echo "Release signing configured"
 
+      # ==========================================
+      # BUILD RELEASE APK
+      # ==========================================
+
       - name: Build Release APK
         shell: bash
         run: |
@@ -132,6 +181,10 @@ jobs:
 
           flutter build apk --release
 
+      # ==========================================
+      # BUILD RELEASE AAB
+      # ==========================================
+
       - name: Build Release AAB
         shell: bash
         run: |
@@ -139,18 +192,36 @@ jobs:
 
           flutter build appbundle --release
 
+      # ==========================================
+      # VERIFY OUTPUT
+      # ==========================================
+
       - name: Verify Release Files
         shell: bash
         run: |
           set -euo pipefail
 
-          test -s build/app/outputs/flutter-apk/app-release.apk
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          test -s build/app/outputs/bundle/release/app-release.aab
+          test -s "$APK" || {
+            echo "APK file missing or empty"
+            exit 1
+          }
 
-          ls -lh build/app/outputs/flutter-apk/app-release.apk
+          test -s "$AAB" || {
+            echo "AAB file missing or empty"
+            exit 1
+          }
 
-          ls -lh build/app/outputs/bundle/release/app-release.aab
+          echo "APK and AAB successfully generated"
+
+          ls -lh "$APK"
+          ls -lh "$AAB"
+
+      # ==========================================
+      # UPLOAD ARTIFACTS
+      # ==========================================
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
