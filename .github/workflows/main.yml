@@ -21,18 +21,15 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      # 1. CHECKOUT
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. JAVA
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. FLUTTER
       - name: Setup Flutter 3.29.3
         uses: subosito/flutter-action@v2
         with:
@@ -40,7 +37,6 @@ jobs:
           channel: stable
           cache: true
 
-      # 4. CHECK PROJECT
       - name: Check project files
         shell: bash
         run: |
@@ -49,7 +45,6 @@ jobs:
           test -f android/app/build.gradle.kts
           echo "Project files verified."
 
-      # 5. ANDROID SDK
       - name: Configure Android SDK
         shell: bash
         run: |
@@ -58,14 +53,11 @@ jobs:
           FLUTTER_BIN="$(command -v flutter)"
           FLUTTER_ROOT="$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)"
 
-          mkdir -p android
-
           cat > android/local.properties <<EOF
           flutter.sdk=$FLUTTER_ROOT
           sdk.dir=$ANDROID_HOME
           EOF
 
-      # 6. CONFIGURE GRADLE SETTINGS FIRST
       - name: Configure Android Gradle Plugins
         shell: bash
         run: |
@@ -101,7 +93,6 @@ jobs:
           include(":app")
           EOF
 
-      # 7. CREATE GRADLE LAUNCHER
       - name: Install Gradle 8.11.1 launcher
         shell: bash
         run: |
@@ -143,7 +134,6 @@ jobs:
           distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
           EOF
 
-      # 8. RELEASE SIGNING
       - name: Configure Release Signing
         shell: bash
         env:
@@ -163,9 +153,8 @@ jobs:
 
           mkdir -p android/app
 
-          printf '%s' "$KEYSTORE_BASE64" \
-            | base64 --decode \
-            > android/app/upload-keystore.jks
+          printf '%s' "$KEYSTORE_BASE64" |
+            base64 --decode > android/app/upload-keystore.jks
 
           test -s android/app/upload-keystore.jks
 
@@ -178,7 +167,6 @@ jobs:
 
           echo "Release signing configured."
 
-      # 9. VERIFY SIGNING
       - name: Verify Release Signing
         shell: bash
         env:
@@ -198,33 +186,37 @@ jobs:
 
           echo "Keystore verified."
 
-      # 10. VERIFY GRADLE
-      - name: Verify Gradle configuration
-        working-directory: android
+      - name: Get Flutter dependencies
         shell: bash
         run: |
           set -euo pipefail
 
+          echo "Flutter version:"
+          flutter --version
+
+          echo "Resolving dependencies:"
+          flutter pub get
+
+          echo "Checking audioplayers:"
+          flutter pub deps | grep audioplayers
+
+      - name: Verify Gradle
+        working-directory: android
+        shell: bash
+        run: |
+          set -euo pipefail
           ./gradlew --version
           ./gradlew projects
 
-      # 11. FLUTTER DEPENDENCIES
-      - name: Get Flutter dependencies
-        run: flutter pub get
-
-      # 12. ANALYZE
       - name: Analyze Flutter project
         run: flutter analyze --no-fatal-infos
 
-      # 13. BUILD APK
       - name: Build Release APK
         run: flutter build apk --release
 
-      # 14. BUILD AAB
       - name: Build Release AAB
         run: flutter build appbundle --release
 
-      # 15. VERIFY OUTPUT
       - name: Verify APK and AAB
         shell: bash
         run: |
@@ -236,10 +228,12 @@ jobs:
           test -s "$APK"
           test -s "$AAB"
 
+          echo "APK:"
           ls -lh "$APK"
+
+          echo "AAB:"
           ls -lh "$AAB"
 
-      # 16. UPLOAD
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
