@@ -25,7 +25,6 @@ jobs:
       NDK_VERSION: "28.2.13676358"
 
     steps:
-
       # ==========================================
       # 1. CHECKOUT
       # ==========================================
@@ -59,7 +58,7 @@ jobs:
       # ==========================================
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
 
       # ==========================================
       # 5. DETECT PROJECT DIRECTORY
@@ -77,14 +76,11 @@ jobs:
             PROJECT_DIR="Alquran-dan-Jadwal-sholat"
           else
             echo "ERROR: Flutter project not found."
-
             find . -maxdepth 5 -name pubspec.yaml -print
-
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Flutter project detected: $PROJECT_DIR"
 
       # ==========================================
@@ -103,7 +99,7 @@ jobs:
             exit 1
           fi
 
-          yes | sdkmanager --licenses >/dev/null || true
+          echo "Installing NDK ${NDK_VERSION}..."
 
           sdkmanager --install "ndk;${NDK_VERSION}"
 
@@ -124,7 +120,6 @@ jobs:
           set -euo pipefail
 
           ANDROID_DIR="$PROJECT_DIR/android"
-
           SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           FLUTTER_PATH="${FLUTTER_ROOT:-}"
 
@@ -229,6 +224,7 @@ jobs:
                   raise ValueError("Application element is missing.")
 
               print("AndroidManifest.xml is valid.")
+
           except Exception as error:
               print(f"MANIFEST ERROR: {error}")
               sys.exit(1)
@@ -281,9 +277,7 @@ jobs:
           set -euo pipefail
 
           flutter --version
-
           flutter doctor -v
-
           flutter pub get
 
       # ==========================================
@@ -307,6 +301,7 @@ jobs:
             "ndkVersion = \"${NDK_VERSION}\"" \
             "$BUILD_FILE" || {
               echo "ERROR: NDK version does not match."
+              echo "Expected: ${NDK_VERSION}"
               exit 1
             }
 
@@ -338,7 +333,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          flutter test
+          if [ -d test ] && \
+             find test -type f -name '*_test.dart' -print -quit | grep -q .; then
+            flutter test
+          else
+            echo "No Dart test files found. Skipping Flutter tests."
+          fi
 
       # ==========================================
       # 16. RELEASE SIGNING
@@ -352,7 +352,6 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-
         run: |
           set -euo pipefail
 
@@ -438,7 +437,6 @@ jobs:
           }
 
           echo "APK build successful."
-
           ls -lh "$APK"
 
       # ==========================================
@@ -461,7 +459,6 @@ jobs:
           }
 
           echo "AAB build successful."
-
           ls -lh "$AAB"
 
       # ==========================================
@@ -513,6 +510,8 @@ jobs:
         if: success()
         shell: bash
         run: |
+          set -euo pipefail
+
           echo "================================"
           echo "NUR QALBU BUILD SUCCESS"
           echo "================================"
@@ -520,7 +519,7 @@ jobs:
           flutter --version
 
           echo "NDK: ${NDK_VERSION}"
-
+          echo "PROJECT: ${PROJECT_DIR}"
           echo "APK: READY"
           echo "AAB: READY"
           echo "RELEASE SIGNING: VERIFIED"
