@@ -37,7 +37,7 @@ val keyAliasValue =
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
 
-// file() di sini relatif terhadap folder android/app
+// Keystore berada di android/app/upload-keystore.jks
 val releaseKeystore =
     if (storeFilePath.isNotEmpty()) {
         file(storeFilePath)
@@ -57,24 +57,38 @@ val hasReleaseSigning =
 // ==========================================
 
 android {
+
     namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+
+    // NDK compatibility for Flutter dependencies
+    ndkVersion = "27.0.12077973"
 
     defaultConfig {
+
         applicationId = "com.nurqalbu.nur_qalbu_app"
 
         minSdk = flutter.minSdkVersion
+
         targetSdk = flutter.targetSdkVersion
 
         versionCode = flutter.versionCode
+
         versionName = flutter.versionName
     }
 
+    // ======================================
+    // JAVA 17 + CORE LIBRARY DESUGARING
+    // ======================================
+
     compileOptions {
+
         sourceCompatibility = JavaVersion.VERSION_17
+
         targetCompatibility = JavaVersion.VERSION_17
+
+        isCoreLibraryDesugaringEnabled = true
     }
 
     // ======================================
@@ -82,11 +96,17 @@ android {
     // ======================================
 
     signingConfigs {
+
         if (hasReleaseSigning) {
+
             create("release") {
+
                 storeFile = releaseKeystore
+
                 storePassword = storePasswordValue
+
                 keyAlias = keyAliasValue
+
                 keyPassword = keyPasswordValue
             }
         }
@@ -97,16 +117,21 @@ android {
     // ======================================
 
     buildTypes {
+
         release {
+
             if (hasReleaseSigning) {
+
                 signingConfig = signingConfigs.getByName("release")
             }
 
             isMinifyEnabled = false
+
             isShrinkResources = false
         }
 
         debug {
+
             isMinifyEnabled = false
         }
     }
@@ -117,15 +142,29 @@ android {
 // ==========================================
 
 kotlin {
+
     compilerOptions {
+
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
 // ==========================================
-// FLUTTER
+// CORE LIBRARY DESUGARING DEPENDENCY
+// ==========================================
+
+dependencies {
+
+    coreLibraryDesugaring(
+        "com.android.tools:desugar_jdk_libs:2.1.4"
+    )
+}
+
+// ==========================================
+// FLUTTER CONFIGURATION
 // ==========================================
 
 flutter {
+
     source = "../.."
 }
