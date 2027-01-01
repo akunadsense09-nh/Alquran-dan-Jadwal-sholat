@@ -38,7 +38,7 @@ val keyPasswordValue =
 val keyAliasValue =
     keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
 
-// Path relatif dihitung dari folder android/
+// Path relatif terhadap folder android/
 val releaseKeystore = if (storeFilePath.isNotEmpty()) {
     rootProject.file(storeFilePath)
 } else {
@@ -71,14 +71,12 @@ android {
         versionName = flutter.versionName
     }
 
-    // JAVA 17
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
 
-    // RELEASE SIGNING
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -90,7 +88,6 @@ android {
         }
     }
 
-    // BUILD TYPES
     buildTypes {
         release {
             if (hasReleaseSigning) {
@@ -133,7 +130,8 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
 
         if (!releaseKeystore.isFile) {
             throw GradleException(
-                "NUR QALBU: Keystore tidak ditemukan: ${releaseKeystore.absolutePath}"
+                "NUR QALBU: Keystore tidak ditemukan: " +
+                    releaseKeystore.absolutePath
             )
         }
 
@@ -146,16 +144,18 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
         logger.lifecycle(
             "NUR QALBU: RELEASE SIGNING CONFIGURATION VALID"
         )
+
         logger.lifecycle(
             "Keystore: ${releaseKeystore.absolutePath}"
         )
+
         logger.lifecycle(
             "Alias: $keyAliasValue"
         )
     }
 }
 
-// Pastikan signing divalidasi sebelum build release.
+// Validasi wajib sebelum APK/AAB release dibuat.
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         dependsOn(validateReleaseSigning)
