@@ -30,60 +30,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Flutter
+      - name: Setup Flutter 3.29.3
         uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.50.4'
+          flutter-version: '3.29.3'
           channel: stable
           cache: true
-
-      - name: Check project files
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -f pubspec.yaml
-          test -f android/settings.gradle.kts
-          test -f android/app/build.gradle.kts
-          echo "Project files OK"
-
-      - name: Create Gradle launcher
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          mkdir -p android/gradle/wrapper
-
-          cat > android/gradlew <<'GRADLE'
-          #!/usr/bin/env bash
-          set -Eeuo pipefail
-
-          VERSION="9.3.1"
-          NAME="gradle-${VERSION}-bin"
-          GH="${GRADLE_USER_HOME:-$HOME/.gradle}"
-          DIR="$GH/nur-qalbu"
-          BIN="$DIR/gradle-${VERSION}/bin/gradle"
-
-          if [ ! -x "$BIN" ]; then
-            mkdir -p "$DIR"
-            curl -fL --retry 3 \
-              "https://services.gradle.org/distributions/${NAME}.zip" \
-              -o "$DIR/${NAME}.zip"
-            unzip -q -o "$DIR/${NAME}.zip" -d "$DIR"
-            rm -f "$DIR/${NAME}.zip"
-          fi
-
-          exec "$BIN" "$@"
-          GRADLE
-
-          chmod +x android/gradlew
-
-          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
-          distributionBase=GRADLE_USER_HOME
-          distributionPath=wrapper/dists
-          zipStoreBase=GRADLE_USER_HOME
-          zipStorePath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip
-          EOF
 
       - name: Configure Android SDK
         shell: bash
@@ -98,7 +50,73 @@ jobs:
           sdk.dir=$ANDROID_HOME
           EOF
 
-      # SIGNING MUST RUN BEFORE ANY GRADLE COMMAND
+      - name: Configure Gradle 8.11.1
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p /tmp/gradle-install
+
+          curl -fL --retry 3 \
+            https://services.gradle.org/distributions/gradle-8.11.1-bin.zip \
+            -o /tmp/gradle-install/gradle.zip
+
+          unzip -q -o /tmp/gradle-install/gradle.zip \
+            -d /tmp/gradle-install
+
+          /tmp/gradle-install/gradle-8.11.1/bin/gradle \
+            -p android wrapper \
+            --gradle-version 8.11.1 \
+            --distribution-type bin
+
+          chmod +x android/gradlew
+
+          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
+          EOF
+
+          cd android
+          ./gradlew --version
+
+      - name: Configure Android Gradle Plugins
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          cat > android/settings.gradle.kts <<'EOF'
+          pluginManagement {
+              val flutterSdkPath = run {
+                  val properties = java.util.Properties()
+                  file("local.properties").inputStream().use {
+                      properties.load(it)
+                  }
+                  properties.getProperty("flutter.sdk")
+                      ?: error("flutter.sdk not found")
+              }
+
+              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
+
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+
+          plugins {
+              id("dev.flutter.flutter-plugin-loader") version "1.0.0"
+              id("com.android.application") version "8.9.1" apply false
+              id("org.jetbrains.kotlin.android") version "2.1.20" apply false
+          }
+
+          rootProject.name = "Nur-Qalbu"
+          include(":app")
+          EOF
+
       - name: Configure Release Signing
         shell: bash
         env:
@@ -111,7 +129,7 @@ jobs:
 
           for name in STORE_PASSWORD KEY_PASSWORD KEY_ALIAS KEYSTORE_BASE64; do
             if [ -z "${!name:-}" ]; then
-              echo "::error::GitHub Secret $name is missing or empty."
+              echo "::error::Missing GitHub Secret: $name"
               exit 1
             fi
           done
@@ -130,26 +148,30 @@ jobs:
           keyAlias=$KEY_ALIAS
           EOF
 
-          echo "Release signing file created."
+          echo "Signing configured."
 
-      - name: Verify signing files
+      - name: Verify Android configuration
         shell: bash
         run: |
           set -euo pipefail
+
+          grep -q '8.9.1' android/settings.gradle.kts
+          grep -q '2.1.20' android/settings.gradle.kts
+          grep -q '8.11.1' android/gradle/wrapper/gradle-wrapper.properties
+
           test -s android/key.properties
           test -s android/app/upload-keystore.jks
-          echo "Signing files are ready."
+
+          echo "Android configuration verified."
 
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      - name: Verify Gradle configuration
+      - name: Verify Gradle
         working-directory: android
-        shell: bash
         run: |
-          set -euo pipefail
-          bash gradlew --version
-          bash gradlew projects
+          ./gradlew --version
+          ./gradlew projects
 
       - name: Analyze Flutter project
         run: flutter analyze --no-fatal-infos
@@ -160,7 +182,7 @@ jobs:
       - name: Build Release AAB
         run: flutter build appbundle --release
 
-      - name: Verify release outputs
+      - name: Verify build outputs
         shell: bash
         run: |
           set -euo pipefail
@@ -171,13 +193,13 @@ jobs:
           test -s "$APK"
           test -s "$AAB"
 
-          echo "APK size:"
-          du -h "$APK"
+          echo "APK:"
+          ls -lh "$APK"
 
-          echo "AAB size:"
-          du -h "$AAB"
+          echo "AAB:"
+          ls -lh "$AAB"
 
-      - name: Upload APK and AAB
+      - name: Upload release APK and AAB
         uses: actions/upload-artifact@v4
         with:
           name: Nur-Qalbu-Release
