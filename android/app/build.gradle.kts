@@ -1,3 +1,4 @@
+
 import java.util.Properties
 import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -61,7 +62,6 @@ android {
 
     compileSdk = flutter.compileSdkVersion
 
-    // NDK sesuai kebutuhan plugin Flutter
     ndkVersion = "28.2.13676358"
 
     defaultConfig {
@@ -74,6 +74,10 @@ android {
         versionName = flutter.versionName
     }
 
+    // ======================================
+    // JAVA 17 + CORE LIBRARY DESUGARING
+    // ======================================
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -81,10 +85,18 @@ android {
         isCoreLibraryDesugaringEnabled = true
     }
 
+    // ======================================
+    // LINT
+    // ======================================
+
     lint {
         checkReleaseBuilds = false
         abortOnError = false
     }
+
+    // ======================================
+    // SIGNING CONFIGURATION
+    // ======================================
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -96,6 +108,10 @@ android {
             }
         }
     }
+
+    // ======================================
+    // BUILD TYPES
+    // ======================================
 
     buildTypes {
         release {
@@ -111,6 +127,17 @@ android {
             isMinifyEnabled = false
         }
     }
+}
+
+// ==========================================
+// CORE LIBRARY DESUGARING DEPENDENCY
+// WAJIB BERADA DI LUAR android {}
+// ==========================================
+
+dependencies {
+    coreLibraryDesugaring(
+        "com.android.tools:desugar_jdk_libs:2.1.4"
+    )
 }
 
 // ==========================================
@@ -168,7 +195,10 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     }
 }
 
-// Validasi sebelum membuat APK/AAB release.
+// ==========================================
+// VALIDATE BEFORE RELEASE BUILD
+// ==========================================
+
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         dependsOn(validateReleaseSigning)
