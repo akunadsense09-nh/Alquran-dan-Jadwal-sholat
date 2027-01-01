@@ -5,20 +5,15 @@ pluginManagement {
         val localPropertiesFile = file("local.properties")
 
         require(localPropertiesFile.exists()) {
-            "File android/local.properties tidak ditemukan."
+            "android/local.properties tidak ditemukan"
         }
 
         localPropertiesFile.inputStream().use {
             properties.load(it)
         }
 
-        val flutterSdkPath = properties.getProperty("flutter.sdk")
-
-        require(!flutterSdkPath.isNullOrBlank()) {
-            "flutter.sdk tidak ditemukan di android/local.properties"
-        }
-
-        flutterSdkPath
+        properties.getProperty("flutter.sdk")
+            ?: error("flutter.sdk tidak ditemukan")
     }
 
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
@@ -33,7 +28,11 @@ pluginManagement {
 plugins {
     id("dev.flutter.flutter-plugin-loader") version "1.0.0"
 
-    id("com.android.application") version "9.1.1" apply false
+    id("com.android.application") version "8.9.1" apply false
+
+    id("org.jetbrains.kotlin.android") version "2.1.20" apply false
 }
+
+rootProject.name = "Nur-Qalbu"
 
 include(":app")
