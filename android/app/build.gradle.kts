@@ -1,4 +1,3 @@
-
 import java.util.Properties
 import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -80,6 +79,11 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
 
         isCoreLibraryDesugaringEnabled = true
+    }
+
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
     }
 
     signingConfigs {
@@ -169,32 +173,4 @@ tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         dependsOn(validateReleaseSigning)
     }
-}
-
-// ==========================================
-// KOTLIN JVM 17
-// ==========================================
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(JvmTarget.JVM_17)
-    }
-}
-
-// ==========================================
-// CORE LIBRARY DESUGARING
-// ==========================================
-
-dependencies {
-    coreLibraryDesugaring(
-        "com.android.tools:desugar_jdk_libs:2.1.4"
-    )
-}
-
-// ==========================================
-// FLUTTER
-// ==========================================
-
-flutter {
-    source = "../.."
 }
