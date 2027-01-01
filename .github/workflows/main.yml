@@ -1,4 +1,3 @@
-
 name: Build Nur Qalbu APK and AAB
 
 on:
@@ -10,7 +9,6 @@ on:
 permissions:
   contents: read
 
-# Jangan batalkan build aktif ketika ada push baru.
 concurrency:
   group: nur-qalbu-${{ github.ref }}
   cancel-in-progress: false
@@ -66,18 +64,15 @@ jobs:
 
           if [[ -z "$PROJECT_DIR" ]]; then
             echo "::error::Flutter project not found."
-
             find "$GITHUB_WORKSPACE" \
               -maxdepth 6 \
               -type f \
               \( -name "pubspec.yaml" -o -name "main.dart" \) \
               -print
-
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
           echo "Flutter project found: $PROJECT_DIR"
 
       # ==========================================
@@ -89,8 +84,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
-          echo "Checking Nur Qalbu project..."
 
           REQUIRED_FILES=(
             "pubspec.yaml"
@@ -104,23 +97,17 @@ jobs:
               echo "::error::Missing or empty file: $FILE"
               exit 1
             fi
-
             echo "OK: $FILE"
           done
 
-          if [[ ! -d "android/app" ]]; then
-            echo "::error::android/app directory missing."
-            exit 1
-          fi
-
-          if [[ ! -f "android/settings.gradle" ]] &&
-             [[ ! -f "android/settings.gradle.kts" ]]; then
+          if [[ ! -f android/settings.gradle ]] &&
+             [[ ! -f android/settings.gradle.kts ]]; then
             echo "::error::Gradle settings file missing."
             exit 1
           fi
 
-          if [[ ! -f "android/app/build.gradle" ]] &&
-             [[ ! -f "android/app/build.gradle.kts" ]]; then
+          if [[ ! -f android/app/build.gradle ]] &&
+             [[ ! -f android/app/build.gradle.kts ]]; then
             echo "::error::App Gradle file missing."
             exit 1
           fi
@@ -128,15 +115,22 @@ jobs:
           echo "Project validation successful."
 
       # ==========================================
-      # SETUP JAVA
+      # SETUP JAVA 21
       # ==========================================
 
-      - name: Setup Java
+      - name: Setup Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
           cache: gradle
+
+      - name: Verify Java Environment
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          java -version
+          echo "JAVA_HOME=$JAVA_HOME"
 
       # ==========================================
       # SETUP FLUTTER
@@ -156,11 +150,9 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter --version
           dart --version
           java -version
-
           echo "FLUTTER_ROOT=$FLUTTER_ROOT"
           echo "ANDROID_HOME=$ANDROID_HOME"
 
@@ -175,23 +167,22 @@ jobs:
           set -Eeuo pipefail
 
           mkdir -p android
+          touch android/local.properties
 
-          LOCAL_PROPERTIES="android/local.properties"
-
-          touch "$LOCAL_PROPERTIES"
-
-          if ! grep -q '^sdk.dir=' "$LOCAL_PROPERTIES"; then
-            printf 'sdk.dir=%s\n' "$ANDROID_HOME" >> "$LOCAL_PROPERTIES"
+          if ! grep -q '^sdk.dir=' android/local.properties; then
+            printf 'sdk.dir=%s\n' "$ANDROID_HOME" \
+              >> android/local.properties
           fi
 
-          if ! grep -q '^flutter.sdk=' "$LOCAL_PROPERTIES"; then
-            printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" >> "$LOCAL_PROPERTIES"
+          if ! grep -q '^flutter.sdk=' android/local.properties; then
+            printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" \
+              >> android/local.properties
           fi
 
           echo "Android local.properties configured."
 
       # ==========================================
-      # DETECT MISSING GRADLE WRAPPER
+      # DETECT GRADLE WRAPPER
       # ==========================================
 
       - name: Detect Gradle Wrapper
@@ -201,39 +192,37 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          WRAPPER_JAR="gradle/wrapper/gradle-wrapper.jar"
-          WRAPPER_SCRIPT="gradlew"
-          WRAPPER_PROPERTIES="gradle/wrapper/gradle-wrapper.properties"
+          PROPERTIES="gradle/wrapper/gradle-wrapper.properties"
 
-          if [[ ! -s "$WRAPPER_PROPERTIES" ]]; then
+          if [[ ! -s "$PROPERTIES" ]]; then
             echo "::error::Gradle wrapper properties missing."
             exit 1
           fi
 
-          if [[ ! -s "$WRAPPER_JAR" ]] ||
-             [[ ! -s "$WRAPPER_SCRIPT" ]]; then
+          if [[ ! -s gradle/wrapper/gradle-wrapper.jar ]] ||
+             [[ ! -s gradlew ]]; then
 
             echo "Gradle wrapper needs restoration."
 
-            DIST_URL=$(sed -n \
+            VERSION=$(sed -n \
               's/^distributionUrl=.*gradle-\([0-9][0-9.]*\)-\(bin\|all\)\.zip.*/\1/p' \
-              "$WRAPPER_PROPERTIES" | head -n 1)
+              "$PROPERTIES" | head -n 1)
 
-            DIST_TYPE=$(sed -n \
+            TYPE=$(sed -n \
               's/^distributionUrl=.*gradle-[0-9][0-9.]*-\(bin\|all\)\.zip.*/\1/p' \
-              "$WRAPPER_PROPERTIES" | head -n 1)
+              "$PROPERTIES" | head -n 1)
 
-            if [[ -z "$DIST_URL" || -z "$DIST_TYPE" ]]; then
+            if [[ -z "$VERSION" || -z "$TYPE" ]]; then
               echo "::error::Cannot determine Gradle version."
               exit 1
             fi
 
             echo "restore=true" >> "$GITHUB_OUTPUT"
-            echo "gradle_version=$DIST_URL" >> "$GITHUB_OUTPUT"
-            echo "distribution_type=$DIST_TYPE" >> "$GITHUB_OUTPUT"
+            echo "gradle_version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "distribution_type=$TYPE" >> "$GITHUB_OUTPUT"
           else
-            echo "Gradle wrapper is complete."
             echo "restore=false" >> "$GITHUB_OUTPUT"
+            echo "Gradle wrapper is complete."
           fi
 
       # ==========================================
@@ -247,7 +236,7 @@ jobs:
           gradle-version: ${{ steps.wrapper.outputs.gradle_version }}
 
       # ==========================================
-      # RESTORE MISSING GRADLE WRAPPER
+      # RESTORE GRADLE WRAPPER
       # ==========================================
 
       - name: Restore Missing Gradle Wrapper
@@ -260,20 +249,15 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          echo "Restoring Gradle Wrapper..."
-
           gradle wrapper \
             --gradle-version "$GRADLE_VERSION" \
             --distribution-type "$DISTRIBUTION_TYPE"
 
-          if [[ ! -s "gradlew" ]] ||
-             [[ ! -s "gradle/wrapper/gradle-wrapper.jar" ]] ||
-             [[ ! -s "gradle/wrapper/gradle-wrapper.properties" ]]; then
-            echo "::error::Gradle wrapper restoration failed."
-            exit 1
-          fi
-
           chmod +x gradlew
+
+          test -s gradlew
+          test -s gradle/wrapper/gradle-wrapper.jar
+          test -s gradle/wrapper/gradle-wrapper.properties
 
           echo "Gradle wrapper restored successfully."
 
@@ -286,19 +270,17 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           chmod +x android/gradlew
-
-          echo "Gradle wrapper executable configured."
+          echo "Gradle permissions configured."
 
       # ==========================================
       # CACHE ANDROID NDK
       # ==========================================
 
-      - name: Cache Android NDK 28.2.13676358
+      - name: Cache Android NDK
         uses: actions/cache@v4
         with:
-          path: /usr/local/lib/android/sdk/ndk/28.2.13676358
+          path: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           key: android-ndk-${{ runner.os }}-28.2.13676358
 
       # ==========================================
@@ -313,10 +295,6 @@ jobs:
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
           if [[ ! -x "$SDKMANAGER" ]]; then
-            SDKMANAGER="$(command -v sdkmanager || true)"
-          fi
-
-          if [[ -z "$SDKMANAGER" ]] || [[ ! -x "$SDKMANAGER" ]]; then
             echo "::error::Android sdkmanager not found."
             exit 1
           fi
@@ -327,15 +305,12 @@ jobs:
             "$SDKMANAGER" --install "ndk;28.2.13676358"
           fi
 
-          if [[ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]]; then
-            echo "::error::Android NDK installation failed."
-            exit 1
-          fi
+          test -d "$ANDROID_HOME/ndk/28.2.13676358"
 
-          echo "Android NDK 28.2.13676358 ready."
+          echo "Android NDK ready."
 
       # ==========================================
-      # VALIDATE ANDROID MANIFEST XML
+      # VALIDATE ANDROID MANIFEST
       # ==========================================
 
       - name: Validate Android Manifest XML
@@ -344,49 +319,23 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-
-          python3 - "$MANIFEST" <<'PY'
-          import sys
+          python3 - <<'PY'
           import xml.etree.ElementTree as ET
           from pathlib import Path
 
-          path = Path(sys.argv[1])
+          path = Path("android/app/src/main/AndroidManifest.xml")
 
           if not path.is_file():
-              raise SystemExit("::error::Manifest not found.")
+              raise SystemExit("Manifest not found.")
 
-          try:
-              content = path.read_bytes()
+          content = path.read_text(encoding="utf-8-sig").lstrip()
 
-              # Remove UTF-8 BOM and leading whitespace.
-              content = content.decode("utf-8-sig")
-              content = content.lstrip(" \t\r\n")
+          if not content:
+              raise SystemExit("Manifest is empty.")
 
-              if not content:
-                  raise ValueError("Manifest is empty.")
+          ET.fromstring(content)
 
-              # Save as UTF-8 without BOM.
-              path.write_text(
-                  content,
-                  encoding="utf-8",
-                  newline="\n"
-              )
-
-              root = ET.parse(path).getroot()
-
-              if root.tag != "manifest":
-                  raise ValueError(
-                      "Root element must be manifest."
-                  )
-
-              print("AndroidManifest.xml is valid.")
-
-          except (UnicodeError, ET.ParseError, ValueError) as error:
-              print(
-                  f"::error::Invalid AndroidManifest.xml: {error}"
-              )
-              raise SystemExit(1)
+          print("AndroidManifest.xml is valid.")
           PY
 
       # ==========================================
@@ -401,24 +350,21 @@ jobs:
           flutter pub get
 
       # ==========================================
-      # DART FORMATTING - NON BLOCKING
+      # DART FORMATTING
       # ==========================================
 
       - name: Check Dart Formatting
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
-          echo "Checking Dart formatting..."
+          set -Eeuo pipefail
 
           if dart format --output=none --set-exit-if-changed lib; then
             echo "Dart formatting is correct."
           else
-            echo "::warning::Some Dart files need formatting."
-            echo "Formatting check is non-blocking."
-            echo "Run dart format lib locally to fix."
+            echo "::warning::Dart formatting needs correction."
+            echo "Run dart format lib locally."
           fi
-
-          echo "Continuing build process..."
 
       # ==========================================
       # FLUTTER ANALYZE
@@ -440,7 +386,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter build apk --release
 
       # ==========================================
@@ -452,7 +397,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter build appbundle --release
 
       # ==========================================
@@ -512,14 +456,8 @@ jobs:
           {
             echo "## Nur Qalbu Build Successful"
             echo ""
-            echo "- Flutter project detected."
-            echo "- Java environment configured."
-            echo "- Android local.properties configured."
-            echo "- Gradle wrapper checked/restored."
-            echo "- Android NDK 28.2.13676358 checked."
-            echo "- Android Manifest cleaned and validated."
+            echo "- Java 21 configured."
             echo "- Flutter dependencies installed."
-            echo "- Dart formatting checked (non-blocking)."
             echo "- Flutter Analyze successful."
             echo "- Release APK generated."
             echo "- Release AAB generated."
@@ -538,7 +476,6 @@ jobs:
             echo "## Nur Qalbu Build Failed"
             echo ""
             echo "Check the failed step in GitHub Actions logs."
-            echo "Review Flutter, Gradle, Android Manifest and dependencies."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # ==========================================
@@ -553,5 +490,4 @@ jobs:
             echo "## Nur Qalbu Build Cancelled"
             echo ""
             echo "The workflow was cancelled before completion."
-            echo "Check GitHub Actions run status and cancellation reason."
           } >> "$GITHUB_STEP_SUMMARY"
