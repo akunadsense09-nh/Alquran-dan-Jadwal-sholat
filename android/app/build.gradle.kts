@@ -61,12 +61,16 @@ android {
     namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = "27.0.12077973"
+
+    // NDK sesuai kebutuhan plugin Flutter
+    ndkVersion = "28.2.13676358"
 
     defaultConfig {
         applicationId = "com.nurqalbu.nur_qalbu_app"
+
         minSdk = 23
         targetSdk = flutter.targetSdkVersion
+
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
@@ -74,6 +78,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+
         isCoreLibraryDesugaringEnabled = true
     }
 
@@ -110,7 +115,9 @@ android {
 
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     group = "verification"
-    description = "Validates Nur Qalbu release signing configuration."
+
+    description =
+        "Validates Nur Qalbu release signing configuration."
 
     doLast {
         if (!keystorePropertiesFile.isFile) {
@@ -119,12 +126,14 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
             )
         }
 
-        if (storePasswordValue.isEmpty() ||
+        if (
+            storePasswordValue.isEmpty() ||
             keyPasswordValue.isEmpty() ||
-            keyAliasValue.isEmpty()
+            keyAliasValue.isEmpty() ||
+            storeFilePath.isEmpty()
         ) {
             throw GradleException(
-                "NUR QALBU: Password atau alias signing belum lengkap!"
+                "NUR QALBU: Konfigurasi signing belum lengkap!"
             )
         }
 
@@ -137,7 +146,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
 
         if (!hasReleaseSigning) {
             throw GradleException(
-                "NUR QALBU: Konfigurasi release signing tidak valid!"
+                "NUR QALBU: Release signing tidak valid!"
             )
         }
 
@@ -155,7 +164,7 @@ val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     }
 }
 
-// Validasi wajib sebelum APK/AAB release dibuat.
+// Validasi sebelum membuat APK/AAB release.
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         dependsOn(validateReleaseSigning)
