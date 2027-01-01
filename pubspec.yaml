@@ -6,8 +6,8 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.2.0 <4.0.0'
-  flutter: '>=3.16.0'
+  sdk: '>=3.6.0 <4.0.0'
+  flutter: '>=3.27.0'
 
 dependencies:
   flutter:
@@ -15,39 +15,38 @@ dependencies:
 
   cupertino_icons: ^1.0.8
 
-  # HTTP dan API
+  # Tampilan dan jaringan
   http: ^1.2.1
-
-  # Tampilan
   google_fonts: ^6.2.1
 
-  # Jadwal sholat
+  # Jadwal sholat dan kalender
   adhan: ^2.0.0+1
-
-  # Lokasi
   geolocator: ^13.0.2
   geocoding: ^4.0.0
-
-  # Kalender Hijriyah
   hijri: ^3.0.0
-
-  # Format tanggal
   intl: ^0.19.0
 
-  # Penyimpanan lokal
+  # Penyimpanan lokal dan database
   shared_preferences: ^2.2.3
   path_provider: ^2.1.5
+  path: ^1.9.0
+  sqflite: ^2.4.1
 
-  # Murottal audio - kompatibel dengan Flutter 3.29.3
-  audioplayers: ^6.6.0
+  # Audio murottal
+  audioplayers: 6.6.0
 
-  # Google AdMob
-  google_mobile_ads: ^6.0.0
+  # Iklan AdMob
+  google_mobile_ads: 6.0.0
+
+  # Berbagi aplikasi dan konten
+  share_plus: 10.1.4
+
+  # Notifikasi jadwal sholat
+  flutter_local_notifications: 18.0.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-
   flutter_lints: ^5.0.0
 
 flutter:
