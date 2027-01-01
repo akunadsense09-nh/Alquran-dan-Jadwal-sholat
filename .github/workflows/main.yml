@@ -1,3 +1,4 @@
+
 name: Build Nur Qalbu APK and AAB
 
 on:
@@ -64,15 +65,18 @@ jobs:
 
           if [[ -z "$PROJECT_DIR" ]]; then
             echo "::error::Flutter project not found."
+
             find "$GITHUB_WORKSPACE" \
               -maxdepth 6 \
               -type f \
               \( -name "pubspec.yaml" -o -name "main.dart" \) \
               -print
+
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
           echo "Flutter project found: $PROJECT_DIR"
 
       # ==========================================
@@ -90,6 +94,8 @@ jobs:
             "lib/main.dart"
             "android/gradle/wrapper/gradle-wrapper.properties"
             "android/app/src/main/AndroidManifest.xml"
+            "android/app/build.gradle.kts"
+            "android/build.gradle.kts"
           )
 
           for FILE in "${REQUIRED_FILES[@]}"; do
@@ -97,18 +103,13 @@ jobs:
               echo "::error::Missing or empty file: $FILE"
               exit 1
             fi
+
             echo "OK: $FILE"
           done
 
           if [[ ! -f android/settings.gradle ]] &&
              [[ ! -f android/settings.gradle.kts ]]; then
             echo "::error::Gradle settings file missing."
-            exit 1
-          fi
-
-          if [[ ! -f android/app/build.gradle ]] &&
-             [[ ! -f android/app/build.gradle.kts ]]; then
-            echo "::error::App Gradle file missing."
             exit 1
           fi
 
@@ -129,7 +130,9 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           java -version
+
           echo "JAVA_HOME=$JAVA_HOME"
 
       # ==========================================
@@ -150,9 +153,11 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter --version
           dart --version
           java -version
+
           echo "FLUTTER_ROOT=$FLUTTER_ROOT"
           echo "ANDROID_HOME=$ANDROID_HOME"
 
@@ -220,13 +225,14 @@ jobs:
             echo "restore=true" >> "$GITHUB_OUTPUT"
             echo "gradle_version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "distribution_type=$TYPE" >> "$GITHUB_OUTPUT"
+
           else
             echo "restore=false" >> "$GITHUB_OUTPUT"
             echo "Gradle wrapper is complete."
           fi
 
       # ==========================================
-      # SETUP GRADLE FOR RESTORATION
+      # SETUP GRADLE FOR WRAPPER RESTORATION
       # ==========================================
 
       - name: Setup Gradle for Wrapper Restoration
@@ -270,7 +276,9 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           chmod +x android/gradlew
+
           echo "Gradle permissions configured."
 
       # ==========================================
@@ -328,7 +336,9 @@ jobs:
           if not path.is_file():
               raise SystemExit("Manifest not found.")
 
-          content = path.read_text(encoding="utf-8-sig").lstrip()
+          content = path.read_text(
+              encoding="utf-8-sig"
+          ).lstrip()
 
           if not content:
               raise SystemExit("Manifest is empty.")
@@ -339,6 +349,53 @@ jobs:
           PY
 
       # ==========================================
+      # PROTECT GRADLE CONFIGURATION
+      # ==========================================
+
+      - name: Validate Core Library Desugaring
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          GRADLE_FILE="android/app/build.gradle.kts"
+
+          echo "Checking Core Library Desugaring..."
+
+          if [[ ! -s "$GRADLE_FILE" ]]; then
+            echo "::error::build.gradle.kts tidak ditemukan."
+            exit 1
+          fi
+
+          if ! grep -Fq \
+            'isCoreLibraryDesugaringEnabled = true' \
+            "$GRADLE_FILE"; then
+
+            echo "::error::Core Library Desugaring belum diaktifkan."
+            exit 1
+          fi
+
+          if ! grep -Fq \
+            'coreLibraryDesugaring(' \
+            "$GRADLE_FILE"; then
+
+            echo "::error::Dependency desugaring tidak ditemukan."
+            exit 1
+          fi
+
+          if ! grep -Fq \
+            'com.android.tools:desugar_jdk_libs:2.1.4' \
+            "$GRADLE_FILE"; then
+
+            echo "::error::Versi desugar_jdk_libs tidak sesuai."
+            exit 1
+          fi
+
+          echo "Core Library Desugaring configuration OK."
+
+          echo "Gradle configuration will not be automatically modified."
+
+      # ==========================================
       # FLUTTER DEPENDENCIES
       # ==========================================
 
@@ -347,7 +404,40 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter pub get
+
+          echo "Flutter dependencies installed."
+
+      # ==========================================
+      # VERIFY GRADLE DESUGARING DEPENDENCY
+      # ==========================================
+
+      - name: Verify Gradle Desugaring Dependency
+        working-directory: ${{ env.PROJECT_DIR }}/android
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          echo "Resolving Core Library Desugaring dependency..."
+
+          OUTPUT_FILE="$RUNNER_TEMP/desugaring-dependencies.txt"
+
+          ./gradlew \
+            :app:dependencies \
+            --configuration coreLibraryDesugaring \
+            --console=plain \
+            | tee "$OUTPUT_FILE"
+
+          if ! grep -Fq \
+            'com.android.tools:desugar_jdk_libs:2.1.4' \
+            "$OUTPUT_FILE"; then
+
+            echo "::error::Gradle did not resolve desugar_jdk_libs:2.1.4."
+            exit 1
+          fi
+
+          echo "Core Library Desugaring dependency successfully resolved."
 
       # ==========================================
       # DART FORMATTING
@@ -359,8 +449,13 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          if dart format --output=none --set-exit-if-changed lib; then
+          if dart format \
+            --output=none \
+            --set-exit-if-changed \
+            lib; then
+
             echo "Dart formatting is correct."
+
           else
             echo "::warning::Dart formatting needs correction."
             echo "Run dart format lib locally."
@@ -375,7 +470,45 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter analyze
+
+      # ==========================================
+      # VERIFY RELEASE SIGNING CONFIGURATION
+      # ==========================================
+
+      - name: Verify Release Signing Files
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if [[ ! -s android/key.properties ]]; then
+            echo "::error::android/key.properties tidak ditemukan."
+            exit 1
+          fi
+
+          if ! grep -q '^storeFile=' android/key.properties; then
+            echo "::error::storeFile belum dikonfigurasi."
+            exit 1
+          fi
+
+          if ! grep -q '^storePassword=' android/key.properties; then
+            echo "::error::storePassword belum dikonfigurasi."
+            exit 1
+          fi
+
+          if ! grep -q '^keyAlias=' android/key.properties; then
+            echo "::error::keyAlias belum dikonfigurasi."
+            exit 1
+          fi
+
+          if ! grep -q '^keyPassword=' android/key.properties; then
+            echo "::error::keyPassword belum dikonfigurasi."
+            exit 1
+          fi
+
+          echo "Release signing properties found."
 
       # ==========================================
       # BUILD RELEASE APK
@@ -386,7 +519,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter build apk --release
+
+          echo "Release APK build completed."
 
       # ==========================================
       # BUILD RELEASE AAB
@@ -397,7 +533,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+
           flutter build appbundle --release
+
+          echo "Release AAB build completed."
 
       # ==========================================
       # VERIFY APK AND AAB
@@ -410,6 +549,7 @@ jobs:
           set -Eeuo pipefail
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
+
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
           if [[ ! -s "$APK" ]]; then
@@ -458,6 +598,8 @@ jobs:
             echo ""
             echo "- Java 21 configured."
             echo "- Flutter dependencies installed."
+            echo "- Core Library Desugaring verified."
+            echo "- Gradle dependency resolved."
             echo "- Flutter Analyze successful."
             echo "- Release APK generated."
             echo "- Release AAB generated."
