@@ -11,24 +11,36 @@ permissions:
   contents: read
 
 concurrency:
-  group: nur-qalbu-build-${{ github.ref }}
+  group: nur-qalbu-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build Nur Qalbu Android
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
 
     steps:
+      # =====================================
+      # 1. CHECKOUT
+      # =====================================
+
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # =====================================
+      # 2. JAVA 17
+      # =====================================
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      # =====================================
+      # 3. FLUTTER
+      # =====================================
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -37,77 +49,140 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Configure Gradle 9.3.1
+      - name: Check Flutter and Java
+        run: |
+          java -version
+          flutter --version
+          flutter doctor -v
+
+      # =====================================
+      # 4. ANDROID PROJECT CHECK
+      # =====================================
+
+      - name: Check Android project
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f pubspec.yaml
+          test -d android
+          test -f android/settings.gradle.kts
+          test -f android/app/build.gradle.kts
+
+          echo "Android project files found."
+
+      # =====================================
+      # 5. CREATE GRADLE LAUNCHER
+      # =====================================
+
+      - name: Create Gradle 9.3.1 launcher
         shell: bash
         run: |
           set -euo pipefail
 
           mkdir -p android/gradle/wrapper
 
-          cat > android/gradle/wrapper/gradle-wrapper.properties <<'EOF'
+          cat > android/gradlew <<'GRADLE_LAUNCHER'
+          #!/usr/bin/env bash
+          set -Eeuo pipefail
+
+          VERSION="9.3.1"
+          NAME="gradle-${VERSION}-bin"
+          USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          INSTALL_DIR="${USER_HOME}/nur-qalbu"
+          GRADLE_BIN="${INSTALL_DIR}/gradle-${VERSION}/bin/gradle"
+          ZIP="${INSTALL_DIR}/${NAME}.zip"
+
+          for cmd in curl unzip java; do
+            command -v "$cmd" >/dev/null 2>&1 || {
+              echo "Missing command: $cmd"
+              exit 1
+            }
+          done
+
+          if [ ! -x "$GRADLE_BIN" ]; then
+            mkdir -p "$INSTALL_DIR"
+
+            curl -fL --retry 3 \
+              "https://services.gradle.org/distributions/${NAME}.zip" \
+              -o "$ZIP"
+
+            unzip -q -o "$ZIP" -d "$INSTALL_DIR"
+            rm -f "$ZIP"
+          fi
+
+          test -x "$GRADLE_BIN"
+          exec "$GRADLE_BIN" "$@"
+          GRADLE_LAUNCHER
+
+          chmod +x android/gradlew
+
+          cat > android/gradle/wrapper/gradle-wrapper.properties <<'WRAPPER'
           distributionBase=GRADLE_USER_HOME
           distributionPath=wrapper/dists
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
           distributionUrl=https\://services.gradle.org/distributions/gradle-9.3.1-bin.zip
-          EOF
+          WRAPPER
 
-          chmod +x android/gradlew
+          echo "Gradle launcher created."
 
-          cd android
-          ./gradlew --version
+      # =====================================
+      # 6. ANDROID LOCAL PROPERTIES
+      # =====================================
 
-      - name: Configure Android Gradle Plugins
+      - name: Configure Android SDK
         shell: bash
         run: |
           set -euo pipefail
 
-          cat > android/settings.gradle.kts <<'EOF'
-          pluginManagement {
-              val flutterSdkPath = run {
-                  val properties = java.util.Properties()
-                  file("local.properties").inputStream().use {
-                      properties.load(it)
-                  }
-                  properties.getProperty("flutter.sdk")
-                      ?: error("flutter.sdk not configured")
-              }
+          FLUTTER_BIN="$(command -v flutter)"
+          FLUTTER_ROOT="$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)"
 
-              includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-
-          plugins {
-              id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-              id("com.android.application") version "9.1.1" apply false
-          }
-
-          include(":app")
+          cat > android/local.properties <<EOF
+          flutter.sdk=$FLUTTER_ROOT
+          sdk.dir=$ANDROID_HOME
           EOF
 
-          echo "Android Gradle configuration created."
+          echo "Android SDK configured."
 
-      - name: Verify Android project files
+      # =====================================
+      # 7. VERIFY GRADLE
+      # =====================================
+
+      - name: Verify Gradle 9.3.1
+        working-directory: android
         shell: bash
         run: |
           set -euo pipefail
 
-          test -f android/app/build.gradle.kts
-          test -f android/gradlew
-          test -f pubspec.yaml
+          chmod +x gradlew
+          bash gradlew --version
+          bash gradlew projects
 
-          echo "Checking Gradle wrapper..."
-          grep 'gradle-9.3.1-bin.zip' \
-            android/gradle/wrapper/gradle-wrapper.properties
+      # =====================================
+      # 8. VERIFY ANDROID GRADLE FILES
+      # =====================================
 
-          echo "Checking Android application configuration..."
+      - name: Verify Android Gradle configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          grep -q 'com.android.application' \
+            android/settings.gradle.kts
+
           grep -q 'com.nurqalbu.nur_qalbu_app' \
             android/app/build.gradle.kts
+
+          grep -q 'dev.flutter.flutter-gradle-plugin' \
+            android/app/build.gradle.kts
+
+          echo "Android Gradle configuration verified."
+
+      # =====================================
+      # 9. RELEASE SIGNING
+      # =====================================
 
       - name: Configure Release Signing
         shell: bash
@@ -119,29 +194,17 @@ jobs:
         run: |
           set -euo pipefail
 
-          test -n "$STORE_PASSWORD" || {
-            echo "STORE_PASSWORD secret missing"
-            exit 1
-          }
-
-          test -n "$KEY_PASSWORD" || {
-            echo "KEY_PASSWORD secret missing"
-            exit 1
-          }
-
-          test -n "$KEY_ALIAS" || {
-            echo "KEY_ALIAS secret missing"
-            exit 1
-          }
-
-          test -n "$KEYSTORE_BASE64" || {
-            echo "KEYSTORE_BASE64 secret missing"
-            exit 1
-          }
+          for name in STORE_PASSWORD KEY_PASSWORD KEY_ALIAS KEYSTORE_BASE64; do
+            if [ -z "${!name:-}" ]; then
+              echo "ERROR: GitHub Secret $name is missing."
+              exit 1
+            fi
+          done
 
           mkdir -p android/app
 
-          echo "$KEYSTORE_BASE64" | base64 --decode \
+          printf '%s' "$KEYSTORE_BASE64" \
+            | base64 --decode \
             > android/app/upload-keystore.jks
 
           test -s android/app/upload-keystore.jks
@@ -155,31 +218,39 @@ jobs:
 
           echo "Release signing configured."
 
+      # =====================================
+      # 10. FLUTTER DEPENDENCIES
+      # =====================================
+
       - name: Get Flutter dependencies
         run: flutter pub get
 
-      - name: Verify Flutter
-        run: |
-          flutter --version
-          flutter doctor -v
-
-      - name: Verify Gradle configuration
-        working-directory: android
-        run: |
-          set -euo pipefail
-          ./gradlew --version
-          ./gradlew projects
+      # =====================================
+      # 11. ANALYZE
+      # =====================================
 
       - name: Analyze Flutter project
         run: flutter analyze --no-fatal-infos
 
+      # =====================================
+      # 12. BUILD APK
+      # =====================================
+
       - name: Build Release APK
         run: flutter build apk --release
+
+      # =====================================
+      # 13. BUILD AAB
+      # =====================================
 
       - name: Build Release AAB
         run: flutter build appbundle --release
 
-      - name: Verify release files
+      # =====================================
+      # 14. VERIFY OUTPUT
+      # =====================================
+
+      - name: Verify APK and AAB
         shell: bash
         run: |
           set -euo pipefail
@@ -193,12 +264,16 @@ jobs:
           jarsigner -verify "$APK"
           jarsigner -verify "$AAB"
 
-          echo "APK and AAB successfully built and verified."
+          echo "APK and AAB are ready."
+
+      # =====================================
+      # 15. UPLOAD ARTIFACTS
+      # =====================================
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: nur-qalbu-release-apk-aab
+          name: Nur-Qalbu-APK-AAB
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
