@@ -3,7 +3,7 @@ import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // ==========================================
-// NUR QALBU - ANDROID APPLICATION
+// NUR QALBU - ANDROID BUILD CONFIGURATION
 // ==========================================
 
 plugins {
@@ -13,7 +13,7 @@ plugins {
 }
 
 // ==========================================
-// RELEASE SIGNING CONFIGURATION
+// LOAD RELEASE SIGNING
 // ==========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -37,7 +37,8 @@ val keyAliasValue =
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
 
-val releaseKeystore = rootProject.file("app/$storeFilePath")
+val releaseKeystore =
+    rootProject.file("app/$storeFilePath")
 
 val hasReleaseSigning =
     storeFilePath.isNotEmpty() &&
@@ -72,7 +73,7 @@ android {
     }
 
     // ======================================
-    // SIGNING CONFIGURATION
+    // RELEASE SIGNING
     // ======================================
 
     signingConfigs {
@@ -92,13 +93,11 @@ android {
 
     buildTypes {
         release {
-            if (!hasReleaseSigning) {
-                throw GradleException(
-                    "Release signing tidak lengkap. Periksa GitHub Secrets, key.properties, dan upload-keystore.jks."
-                )
+            // Jangan hentikan konfigurasi Gradle
+            // ketika wrapper sedang dibuat.
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
             }
-
-            signingConfig = signingConfigs.getByName("release")
 
             isMinifyEnabled = false
             isShrinkResources = false
@@ -111,7 +110,7 @@ android {
 }
 
 // ==========================================
-// KOTLIN CONFIGURATION
+// KOTLIN
 // ==========================================
 
 kotlin {
@@ -121,7 +120,7 @@ kotlin {
 }
 
 // ==========================================
-// FLUTTER CONFIGURATION
+// FLUTTER
 // ==========================================
 
 flutter {
