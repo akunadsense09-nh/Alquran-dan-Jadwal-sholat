@@ -21,40 +21,41 @@ jobs:
     timeout-minutes: 120
 
     env:
-      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-clean-${{ github.run_id }}
+      GRADLE_USER_HOME: ${{ runner.temp }}/nur-qalbu-gradle-${{ github.run_id }}
+      GRADLE_VERSION: "9.5.0"
 
     steps:
 
       # ==========================================
-      # CHECKOUT
+      # 1. CHECKOUT
       # ==========================================
 
       - name: Checkout Repository
         uses: actions/checkout@v4
 
       # ==========================================
-      # JAVA 17
+      # 2. JAVA 17
       # ==========================================
 
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       # ==========================================
-      # FLUTTER
+      # 3. FLUTTER
       # ==========================================
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.50.4'
+          flutter-version: "3.50.4"
           cache: true
 
       # ==========================================
-      # CHECK PROJECT FILES
+      # 4. CHECK PROJECT FILES
       # ==========================================
 
       - name: Check Project Files
@@ -64,34 +65,38 @@ jobs:
 
           echo "Checking Nur Qalbu project..."
 
-          if [ ! -f pubspec.yaml ]; then
-            echo "ERROR: pubspec.yaml not found"
+          test -f pubspec.yaml || {
+            echo "ERROR: pubspec.yaml missing"
             exit 1
-          fi
+          }
 
-          if [ ! -f android/gradlew ]; then
-            echo "ERROR: android/gradlew not found"
+          test -d lib || {
+            echo "ERROR: lib directory missing"
             exit 1
-          fi
+          }
 
-          if [ ! -f android/gradle/wrapper/gradle-wrapper.properties ]; then
-            echo "ERROR: gradle-wrapper.properties not found"
+          test -f android/gradle/wrapper/gradle-wrapper.properties || {
+            echo "ERROR: gradle-wrapper.properties missing"
             exit 1
-          fi
+          }
 
-          echo "Checking Gradle wrapper..."
-
-          if [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
-            echo "ERROR: gradle-wrapper.jar is missing from repository"
+          test -f android/settings.gradle ||
+          test -f android/settings.gradle.kts || {
+            echo "ERROR: Android settings file missing"
             exit 1
-          fi
+          }
 
-          chmod +x android/gradlew
+          test -f android/app/build.gradle ||
+          test -f android/app/build.gradle.kts || {
+            echo "ERROR: Android app build file missing"
+            exit 1
+          }
 
-          echo "All required project files verified."
+          echo "Project structure verified."
+          echo "Gradle wrapper JAR will be checked separately."
 
       # ==========================================
-      # CLEAN GRADLE
+      # 5. PREPARE CLEAN GRADLE
       # ==========================================
 
       - name: Prepare Clean Gradle Environment
@@ -105,7 +110,7 @@ jobs:
           echo "Clean Gradle environment ready."
 
       # ==========================================
-      # CONFIGURE GRADLE 9.5.0
+      # 6. CONFIGURE GRADLE VERSION
       # ==========================================
 
       - name: Configure Gradle 9.5.0
@@ -115,10 +120,14 @@ jobs:
 
           WRAPPER="android/gradle/wrapper/gradle-wrapper.properties"
 
+          mkdir -p android/gradle/wrapper
+
           cat > "$WRAPPER" <<'EOF'
           distributionBase=GRADLE_USER_HOME
           distributionPath=wrapper/dists
           distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-bin.zip
+          networkTimeout=10000
+          validateDistributionUrl=true
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
           EOF
@@ -126,12 +135,62 @@ jobs:
           echo "Gradle configuration:"
           cat "$WRAPPER"
 
-          grep -Fq "gradle-9.5.0-bin.zip" "$WRAPPER"
+      # ==========================================
+      # 7. RESTORE MISSING GRADLE WRAPPER
+      # ==========================================
 
-          echo "Gradle 9.5.0 configuration completed."
+      - name: Restore Missing Gradle Wrapper
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          WRAPPER_DIR="android/gradle/wrapper"
+          JAR="$WRAPPER_DIR/gradle-wrapper.jar"
+
+          echo "Checking Gradle wrapper files..."
+
+          if [ -s "$JAR" ] && [ -s android/gradlew ]; then
+            echo "Gradle wrapper already exists."
+          else
+            echo "Gradle wrapper is missing."
+            echo "Downloading official Gradle distribution..."
+
+            curl -fL --retry 3 \
+              "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
+              -o "$RUNNER_TEMP/gradle.zip"
+
+            mkdir -p "$RUNNER_TEMP/gradle-dist"
+
+            unzip -q -o "$RUNNER_TEMP/gradle.zip" \
+              -d "$RUNNER_TEMP/gradle-dist"
+
+            echo "Generating Gradle wrapper..."
+
+            "$RUNNER_TEMP/gradle-dist/gradle-${GRADLE_VERSION}/bin/gradle" \
+              --no-daemon \
+              --gradle-user-home "$GRADLE_USER_HOME" \
+              -p android \
+              wrapper \
+              --gradle-version "$GRADLE_VERSION" \
+              --distribution-type bin
+          fi
+
+          test -s "$JAR" || {
+            echo "ERROR: Could not generate gradle-wrapper.jar"
+            exit 1
+          }
+
+          test -s android/gradlew || {
+            echo "ERROR: gradlew missing"
+            exit 1
+          }
+
+          chmod +x android/gradlew
+
+          echo "Gradle wrapper successfully verified."
 
       # ==========================================
-      # VERIFY GRADLE
+      # 8. VERIFY GRADLE
       # ==========================================
 
       - name: Verify Gradle Wrapper
@@ -142,19 +201,21 @@ jobs:
 
           chmod +x gradlew
 
-          ./gradlew --version | tee "$RUNNER_TEMP/gradle-version.txt"
+          ./gradlew --no-daemon --version \
+            | tee "$RUNNER_TEMP/gradle-version.txt"
 
-          if ! grep -Fq "Gradle 9.5.0" "$RUNNER_TEMP/gradle-version.txt"; then
-            echo "ERROR: Gradle 9.5.0 verification failed."
-            exit 1
-          fi
+          grep -Fq "Gradle ${GRADLE_VERSION}" \
+            "$RUNNER_TEMP/gradle-version.txt" || {
+              echo "ERROR: Gradle version mismatch."
+              exit 1
+            }
 
-          echo "SUCCESS: Gradle 9.5.0 is active."
+          echo "SUCCESS: Gradle version verified."
 
           ./gradlew --stop || true
 
       # ==========================================
-      # FLUTTER DEPENDENCIES
+      # 9. FLUTTER DEPENDENCIES
       # ==========================================
 
       - name: Flutter Dependencies
@@ -162,10 +223,11 @@ jobs:
         run: |
           set -euo pipefail
 
+          flutter --version
           flutter pub get
 
       # ==========================================
-      # FLUTTER ANALYZE
+      # 10. FLUTTER ANALYZE
       # ==========================================
 
       - name: Run Flutter Analyze
@@ -176,7 +238,7 @@ jobs:
           flutter analyze
 
       # ==========================================
-      # FLUTTER TEST
+      # 11. FLUTTER TEST
       # ==========================================
 
       - name: Run Flutter Tests
@@ -187,7 +249,7 @@ jobs:
           flutter test
 
       # ==========================================
-      # RELEASE SIGNING
+      # 12. RELEASE SIGNING
       # ==========================================
 
       - name: Configure Release Signing
@@ -197,33 +259,27 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+
         run: |
           set -euo pipefail
 
-          test -n "$ANDROID_KEYSTORE_BASE64" || {
-            echo "Missing ANDROID_KEYSTORE_BASE64"
-            exit 1
-          }
-
-          test -n "$KEY_ALIAS" || {
-            echo "Missing KEY_ALIAS"
-            exit 1
-          }
-
-          test -n "$KEY_PASSWORD" || {
-            echo "Missing KEY_PASSWORD"
-            exit 1
-          }
-
-          test -n "$STORE_PASSWORD" || {
-            echo "Missing STORE_PASSWORD"
-            exit 1
-          }
+          for SECRET in \
+            ANDROID_KEYSTORE_BASE64 \
+            KEY_ALIAS \
+            KEY_PASSWORD \
+            STORE_PASSWORD
+          do
+            if [ -z "${!SECRET:-}" ]; then
+              echo "ERROR: Missing GitHub Secret: $SECRET"
+              exit 1
+            fi
+          done
 
           mkdir -p android/app
 
           printf '%s' "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode > android/app/upload-keystore.jks
+            | base64 --decode \
+            > android/app/upload-keystore.jks
 
           test -s android/app/upload-keystore.jks
 
@@ -234,10 +290,10 @@ jobs:
           storePassword=$STORE_PASSWORD
           EOF
 
-          echo "Release signing configured successfully."
+          echo "Release signing configured."
 
       # ==========================================
-      # BUILD RELEASE APK
+      # 13. BUILD APK
       # ==========================================
 
       - name: Build Release APK
@@ -247,10 +303,12 @@ jobs:
 
           flutter build apk --release
 
-          echo "APK build completed."
+          test -s build/app/outputs/flutter-apk/app-release.apk
+
+          echo "APK build successful."
 
       # ==========================================
-      # BUILD RELEASE AAB
+      # 14. BUILD AAB
       # ==========================================
 
       - name: Build Release AAB
@@ -260,10 +318,12 @@ jobs:
 
           flutter build appbundle --release
 
-          echo "AAB build completed."
+          test -s build/app/outputs/bundle/release/app-release.aab
+
+          echo "AAB build successful."
 
       # ==========================================
-      # VERIFY APK AND AAB
+      # 15. VERIFY RELEASE FILES
       # ==========================================
 
       - name: Verify Release Files
@@ -274,25 +334,18 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          if [ ! -s "$APK" ]; then
-            echo "ERROR: APK missing or empty."
-            exit 1
-          fi
-
-          if [ ! -s "$AAB" ]; then
-            echo "ERROR: AAB missing or empty."
-            exit 1
-          fi
+          test -s "$APK"
+          test -s "$AAB"
 
           echo "================================"
-          echo "NUR QALBU RELEASE SUCCESS"
+          echo "NUR QALBU RELEASE VERIFIED"
           echo "================================"
 
           ls -lh "$APK"
           ls -lh "$AAB"
 
       # ==========================================
-      # UPLOAD APK AND AAB
+      # 16. UPLOAD APK AND AAB
       # ==========================================
 
       - name: Upload APK and AAB
@@ -304,3 +357,18 @@ jobs:
             build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
+
+      # ==========================================
+      # 17. BUILD SUCCESS
+      # ==========================================
+
+      - name: Build Summary
+        if: success()
+        shell: bash
+        run: |
+          echo "================================"
+          echo "NUR QALBU BUILD SUCCESS"
+          echo "================================"
+          echo "Release APK: READY"
+          echo "Release AAB: READY"
+          echo "Signing: CONFIGURED"
