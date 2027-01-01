@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 120
 
     env:
-      GRADLE_USER_HOME: ${{ runner.temp }}/nur-qalbu-gradle-${{ github.run_id }}
+      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-clean-${{ github.run_id }}
       GRADLE_VERSION: "9.5.0"
 
     steps:
@@ -92,11 +92,11 @@ jobs:
             exit 1
           }
 
-          echo "Project structure verified."
-          echo "Gradle wrapper JAR will be checked separately."
+          echo "Project files verified."
+          echo "Gradle JAR will be checked separately."
 
       # ==========================================
-      # 5. PREPARE CLEAN GRADLE
+      # 5. CLEAN GRADLE
       # ==========================================
 
       - name: Prepare Clean Gradle Environment
@@ -107,13 +107,14 @@ jobs:
           rm -rf "$GRADLE_USER_HOME"
           mkdir -p "$GRADLE_USER_HOME"
 
+          echo "Gradle home: $GRADLE_USER_HOME"
           echo "Clean Gradle environment ready."
 
       # ==========================================
-      # 6. CONFIGURE GRADLE VERSION
+      # 6. CONFIGURE GRADLE
       # ==========================================
 
-      - name: Configure Gradle 9.5.0
+      - name: Configure Gradle
         shell: bash
         run: |
           set -euo pipefail
@@ -122,21 +123,22 @@ jobs:
 
           mkdir -p android/gradle/wrapper
 
-          cat > "$WRAPPER" <<'EOF'
+          cat > "$WRAPPER" <<EOF
           distributionBase=GRADLE_USER_HOME
           distributionPath=wrapper/dists
-          distributionUrl=https\://services.gradle.org/distributions/gradle-9.5.0-bin.zip
+          distributionUrl=https\\://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip
           networkTimeout=10000
           validateDistributionUrl=true
           zipStoreBase=GRADLE_USER_HOME
           zipStorePath=wrapper/dists
           EOF
 
-          echo "Gradle configuration:"
           cat "$WRAPPER"
 
+          echo "Gradle configuration completed."
+
       # ==========================================
-      # 7. RESTORE MISSING GRADLE WRAPPER
+      # 7. RESTORE GRADLE WRAPPER
       # ==========================================
 
       - name: Restore Missing Gradle Wrapper
@@ -147,12 +149,12 @@ jobs:
           WRAPPER_DIR="android/gradle/wrapper"
           JAR="$WRAPPER_DIR/gradle-wrapper.jar"
 
-          echo "Checking Gradle wrapper files..."
+          mkdir -p "$WRAPPER_DIR"
 
           if [ -s "$JAR" ] && [ -s android/gradlew ]; then
             echo "Gradle wrapper already exists."
           else
-            echo "Gradle wrapper is missing."
+            echo "Gradle wrapper missing."
             echo "Downloading official Gradle distribution..."
 
             curl -fL --retry 3 \
@@ -176,18 +178,18 @@ jobs:
           fi
 
           test -s "$JAR" || {
-            echo "ERROR: Could not generate gradle-wrapper.jar"
+            echo "ERROR: gradle-wrapper.jar generation failed."
             exit 1
           }
 
           test -s android/gradlew || {
-            echo "ERROR: gradlew missing"
+            echo "ERROR: gradlew missing."
             exit 1
           }
 
           chmod +x android/gradlew
 
-          echo "Gradle wrapper successfully verified."
+          echo "Gradle wrapper restored successfully."
 
       # ==========================================
       # 8. VERIFY GRADLE
@@ -201,8 +203,9 @@ jobs:
 
           chmod +x gradlew
 
-          ./gradlew --no-daemon --version \
-            | tee "$RUNNER_TEMP/gradle-version.txt"
+          ./gradlew \
+            --no-daemon \
+            --version | tee "$RUNNER_TEMP/gradle-version.txt"
 
           grep -Fq "Gradle ${GRADLE_VERSION}" \
             "$RUNNER_TEMP/gradle-version.txt" || {
@@ -210,9 +213,7 @@ jobs:
               exit 1
             }
 
-          echo "SUCCESS: Gradle version verified."
-
-          ./gradlew --stop || true
+          echo "Gradle verification successful."
 
       # ==========================================
       # 9. FLUTTER DEPENDENCIES
@@ -259,7 +260,6 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-
         run: |
           set -euo pipefail
 
@@ -323,7 +323,7 @@ jobs:
           echo "AAB build successful."
 
       # ==========================================
-      # 15. VERIFY RELEASE FILES
+      # 15. VERIFY APK AND AAB
       # ==========================================
 
       - name: Verify Release Files
@@ -334,8 +334,15 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          test -s "$APK"
-          test -s "$AAB"
+          test -s "$APK" || {
+            echo "ERROR: APK missing."
+            exit 1
+          }
+
+          test -s "$AAB" || {
+            echo "ERROR: AAB missing."
+            exit 1
+          }
 
           echo "================================"
           echo "NUR QALBU RELEASE VERIFIED"
@@ -345,7 +352,7 @@ jobs:
           ls -lh "$AAB"
 
       # ==========================================
-      # 16. UPLOAD APK AND AAB
+      # 16. UPLOAD ARTIFACTS
       # ==========================================
 
       - name: Upload APK and AAB
@@ -369,6 +376,6 @@ jobs:
           echo "================================"
           echo "NUR QALBU BUILD SUCCESS"
           echo "================================"
-          echo "Release APK: READY"
-          echo "Release AAB: READY"
-          echo "Signing: CONFIGURED"
+          echo "APK: READY"
+          echo "AAB: READY"
+          echo "RELEASE SIGNING: CONFIGURED"
