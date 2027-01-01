@@ -55,7 +55,72 @@ jobs:
           cache: true
 
       # ==========================================
-      # 4. CHECK PROJECT FILES
+      # 4. DETECT PROJECT DIRECTORY
+      # ==========================================
+
+      - name: Detect Flutter Project Directory
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          if [ -f "pubspec.yaml" ] && [ -d "android" ]; then
+            PROJECT_DIR="."
+          elif [ -f "Alquran-dan-Jadwal-sholat/pubspec.yaml" ] && \
+               [ -d "Alquran-dan-Jadwal-sholat/android" ]; then
+            PROJECT_DIR="Alquran-dan-Jadwal-sholat"
+          else
+            echo "ERROR: Flutter project not found."
+            find . -maxdepth 5 -name pubspec.yaml -print
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Flutter project detected: $PROJECT_DIR"
+
+      # ==========================================
+      # 5. CREATE LOCAL.PROPERTIES
+      # ==========================================
+
+      - name: Create Android local.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          ANDROID_DIR="$PROJECT_DIR/android"
+
+          test -d "$ANDROID_DIR"
+
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+
+          if [ -z "$SDK_PATH" ]; then
+            echo "ERROR: Android SDK not found."
+            exit 1
+          fi
+
+          FLUTTER_PATH="${FLUTTER_ROOT:-}"
+
+          if [ -z "$FLUTTER_PATH" ]; then
+            FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
+            FLUTTER_PATH="$(dirname "$(dirname "$FLUTTER_BIN")")"
+          fi
+
+          test -d "$FLUTTER_PATH/packages/flutter_tools/gradle" || {
+            echo "ERROR: Invalid Flutter SDK path."
+            exit 1
+          }
+
+          mkdir -p "$ANDROID_DIR"
+
+          {
+            echo "sdk.dir=$SDK_PATH"
+            echo "flutter.sdk=$FLUTTER_PATH"
+          } > "$ANDROID_DIR/local.properties"
+
+          echo "local.properties created successfully."
+
+      # ==========================================
+      # 6. CHECK PROJECT FILES
       # ==========================================
 
       - name: Check Project Files
@@ -63,40 +128,34 @@ jobs:
         run: |
           set -euo pipefail
 
+          cd "$PROJECT_DIR"
+
           echo "Checking Nur Qalbu project..."
 
-          test -f pubspec.yaml || {
-            echo "ERROR: pubspec.yaml missing"
-            exit 1
-          }
+          test -f pubspec.yaml
+          test -d lib
+          test -d android
 
-          test -d lib || {
-            echo "ERROR: lib directory missing"
-            exit 1
-          }
+          test -f android/gradle/wrapper/gradle-wrapper.properties
 
-          test -f android/gradle/wrapper/gradle-wrapper.properties || {
-            echo "ERROR: gradle-wrapper.properties missing"
+          if [ ! -f android/settings.gradle ] && \
+             [ ! -f android/settings.gradle.kts ]; then
+            echo "ERROR: Android settings file missing."
             exit 1
-          }
+          fi
 
-          test -f android/settings.gradle ||
-          test -f android/settings.gradle.kts || {
-            echo "ERROR: Android settings file missing"
+          if [ ! -f android/app/build.gradle ] && \
+             [ ! -f android/app/build.gradle.kts ]; then
+            echo "ERROR: Android app build file missing."
             exit 1
-          }
+          fi
 
-          test -f android/app/build.gradle ||
-          test -f android/app/build.gradle.kts || {
-            echo "ERROR: Android app build file missing"
-            exit 1
-          }
+          test -s android/local.properties
 
           echo "Project files verified."
-          echo "Gradle JAR will be checked separately."
 
       # ==========================================
-      # 5. CLEAN GRADLE
+      # 7. CLEAN GRADLE
       # ==========================================
 
       - name: Prepare Clean Gradle Environment
@@ -107,17 +166,18 @@ jobs:
           rm -rf "$GRADLE_USER_HOME"
           mkdir -p "$GRADLE_USER_HOME"
 
-          echo "Gradle home: $GRADLE_USER_HOME"
-          echo "Clean Gradle environment ready."
+          echo "Gradle home prepared."
 
       # ==========================================
-      # 6. CONFIGURE GRADLE
+      # 8. CONFIGURE GRADLE
       # ==========================================
 
       - name: Configure Gradle
         shell: bash
         run: |
           set -euo pipefail
+
+          cd "$PROJECT_DIR"
 
           WRAPPER="android/gradle/wrapper/gradle-wrapper.properties"
 
@@ -133,18 +193,19 @@ jobs:
           zipStorePath=wrapper/dists
           EOF
 
+          echo "Gradle wrapper configured:"
           cat "$WRAPPER"
 
-          echo "Gradle configuration completed."
-
       # ==========================================
-      # 7. RESTORE GRADLE WRAPPER
+      # 9. RESTORE GRADLE WRAPPER
       # ==========================================
 
       - name: Restore Missing Gradle Wrapper
         shell: bash
         run: |
           set -euo pipefail
+
+          cd "$PROJECT_DIR"
 
           WRAPPER_DIR="android/gradle/wrapper"
           JAR="$WRAPPER_DIR/gradle-wrapper.jar"
@@ -154,8 +215,7 @@ jobs:
           if [ -s "$JAR" ] && [ -s android/gradlew ]; then
             echo "Gradle wrapper already exists."
           else
-            echo "Gradle wrapper missing."
-            echo "Downloading official Gradle distribution..."
+            echo "Restoring missing Gradle wrapper..."
 
             curl -fL --retry 3 \
               "https://services.gradle.org/distributions/gradle-${GRADLE_VERSION}-bin.zip" \
@@ -166,7 +226,7 @@ jobs:
             unzip -q -o "$RUNNER_TEMP/gradle.zip" \
               -d "$RUNNER_TEMP/gradle-dist"
 
-            echo "Generating Gradle wrapper..."
+            test -x "$RUNNER_TEMP/gradle-dist/gradle-${GRADLE_VERSION}/bin/gradle"
 
             "$RUNNER_TEMP/gradle-dist/gradle-${GRADLE_VERSION}/bin/gradle" \
               --no-daemon \
@@ -178,7 +238,7 @@ jobs:
           fi
 
           test -s "$JAR" || {
-            echo "ERROR: gradle-wrapper.jar generation failed."
+            echo "ERROR: gradle-wrapper.jar missing."
             exit 1
           }
 
@@ -192,34 +252,31 @@ jobs:
           echo "Gradle wrapper restored successfully."
 
       # ==========================================
-      # 8. VERIFY GRADLE
+      # 10. VERIFY GRADLE
       # ==========================================
 
       - name: Verify Gradle Wrapper
-        working-directory: android
+        working-directory: ${{ env.PROJECT_DIR }}/android
         shell: bash
         run: |
           set -euo pipefail
 
           chmod +x gradlew
 
-          ./gradlew \
-            --no-daemon \
-            --version | tee "$RUNNER_TEMP/gradle-version.txt"
+          ./gradlew --no-daemon --version \
+            | tee "$RUNNER_TEMP/gradle-version.txt"
 
           grep -Fq "Gradle ${GRADLE_VERSION}" \
-            "$RUNNER_TEMP/gradle-version.txt" || {
-              echo "ERROR: Gradle version mismatch."
-              exit 1
-            }
+            "$RUNNER_TEMP/gradle-version.txt"
 
           echo "Gradle verification successful."
 
       # ==========================================
-      # 9. FLUTTER DEPENDENCIES
+      # 11. FLUTTER DEPENDENCIES
       # ==========================================
 
       - name: Flutter Dependencies
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
@@ -228,10 +285,11 @@ jobs:
           flutter pub get
 
       # ==========================================
-      # 10. FLUTTER ANALYZE
+      # 12. FLUTTER ANALYZE
       # ==========================================
 
       - name: Run Flutter Analyze
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
@@ -239,10 +297,11 @@ jobs:
           flutter analyze
 
       # ==========================================
-      # 11. FLUTTER TEST
+      # 13. FLUTTER TEST
       # ==========================================
 
       - name: Run Flutter Tests
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
@@ -250,16 +309,18 @@ jobs:
           flutter test
 
       # ==========================================
-      # 12. RELEASE SIGNING
+      # 14. RELEASE SIGNING
       # ==========================================
 
       - name: Configure Release Signing
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+
         run: |
           set -euo pipefail
 
@@ -281,7 +342,16 @@ jobs:
             | base64 --decode \
             > android/app/upload-keystore.jks
 
-          test -s android/app/upload-keystore.jks
+          test -s android/app/upload-keystore.jks || {
+            echo "ERROR: Keystore is empty."
+            exit 1
+          }
+
+          keytool -list \
+            -keystore android/app/upload-keystore.jks \
+            -storepass "$STORE_PASSWORD" \
+            -alias "$KEY_ALIAS" \
+            >/dev/null
 
           cat > android/key.properties <<EOF
           storeFile=upload-keystore.jks
@@ -290,43 +360,56 @@ jobs:
           storePassword=$STORE_PASSWORD
           EOF
 
-          echo "Release signing configured."
+          echo "Release signing configured successfully."
 
       # ==========================================
-      # 13. BUILD APK
+      # 15. BUILD APK
       # ==========================================
 
       - name: Build Release APK
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
 
           flutter build apk --release
 
-          test -s build/app/outputs/flutter-apk/app-release.apk
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+
+          test -s "$APK" || {
+            echo "ERROR: APK build output missing."
+            exit 1
+          }
 
           echo "APK build successful."
 
       # ==========================================
-      # 14. BUILD AAB
+      # 16. BUILD AAB
       # ==========================================
 
       - name: Build Release AAB
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
 
           flutter build appbundle --release
 
-          test -s build/app/outputs/bundle/release/app-release.aab
+          AAB="build/app/outputs/bundle/release/app-release.aab"
+
+          test -s "$AAB" || {
+            echo "ERROR: AAB build output missing."
+            exit 1
+          }
 
           echo "AAB build successful."
 
       # ==========================================
-      # 15. VERIFY APK AND AAB
+      # 17. VERIFY RELEASE FILES
       # ==========================================
 
       - name: Verify Release Files
+        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -euo pipefail
@@ -334,15 +417,8 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          test -s "$APK" || {
-            echo "ERROR: APK missing."
-            exit 1
-          }
-
-          test -s "$AAB" || {
-            echo "ERROR: AAB missing."
-            exit 1
-          }
+          test -s "$APK"
+          test -s "$AAB"
 
           echo "================================"
           echo "NUR QALBU RELEASE VERIFIED"
@@ -352,7 +428,7 @@ jobs:
           ls -lh "$AAB"
 
       # ==========================================
-      # 16. UPLOAD ARTIFACTS
+      # 18. UPLOAD ARTIFACTS
       # ==========================================
 
       - name: Upload APK and AAB
@@ -360,13 +436,13 @@ jobs:
         with:
           name: Nur-Qalbu-Android-Release
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+            ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
+            ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
           retention-days: 30
 
       # ==========================================
-      # 17. BUILD SUCCESS
+      # 19. BUILD SUMMARY
       # ==========================================
 
       - name: Build Summary
@@ -376,6 +452,8 @@ jobs:
           echo "================================"
           echo "NUR QALBU BUILD SUCCESS"
           echo "================================"
+          echo "Flutter: 3.50.4"
+          echo "Gradle: ${GRADLE_VERSION}"
           echo "APK: READY"
           echo "AAB: READY"
-          echo "RELEASE SIGNING: CONFIGURED"
+          echo "RELEASE SIGNING: VERIFIED"
