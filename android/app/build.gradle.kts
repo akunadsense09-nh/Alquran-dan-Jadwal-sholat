@@ -37,7 +37,10 @@ val keyAliasValue =
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
 
-// Keystore berada di android/app/upload-keystore.jks
+// ==========================================
+// KEYSTORE FILE
+// ==========================================
+
 val releaseKeystore =
     if (storeFilePath.isNotEmpty()) {
         file(storeFilePath)
@@ -62,14 +65,15 @@ android {
 
     compileSdk = flutter.compileSdkVersion
 
-    // NDK compatibility for Flutter dependencies
+    // Android NDK required by Flutter plugins
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
 
         applicationId = "com.nurqalbu.nur_qalbu_app"
 
-        minSdk = flutter.minSdkVersion
+        // Minimum Android SDK 23
+        minSdk = 23
 
         targetSdk = flutter.targetSdkVersion
 
@@ -92,7 +96,7 @@ android {
     }
 
     // ======================================
-    // SIGNING CONFIGURATION
+    // RELEASE SIGNING
     // ======================================
 
     signingConfigs {
@@ -121,7 +125,6 @@ android {
         release {
 
             if (hasReleaseSigning) {
-
                 signingConfig = signingConfigs.getByName("release")
             }
 
@@ -150,7 +153,8 @@ kotlin {
 }
 
 // ==========================================
-// CORE LIBRARY DESUGARING DEPENDENCY
+// CORE LIBRARY DESUGARING
+// REQUIRED BY FLUTTER NOTIFICATIONS
 // ==========================================
 
 dependencies {
