@@ -1,5 +1,6 @@
 
 import java.util.Properties
+import org.gradle.api.GradleException
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // ==========================================
@@ -13,8 +14,8 @@ plugins {
 }
 
 // ==========================================
-// LOAD RELEASE SIGNING
-// key.properties berada di android/key.properties
+// RELEASE SIGNING PROPERTIES
+// File: android/key.properties
 // ==========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -37,10 +38,6 @@ val keyAliasValue =
 
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
-
-// ==========================================
-// KEYSTORE FILE
-// ==========================================
 
 val releaseKeystore = if (storeFilePath.isNotEmpty()) {
     rootProject.file(storeFilePath)
@@ -66,7 +63,10 @@ android {
 
     defaultConfig {
         applicationId = "com.nurqalbu.nur_qalbu_app"
+
+        // Android 6+ termasuk Android 8 sampai 15
         minSdk = 23
+
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -83,7 +83,7 @@ android {
     }
 
     // ======================================
-    // RELEASE SIGNING
+    // SIGNING CONFIGURATION
     // ======================================
 
     signingConfigs {
@@ -114,6 +114,42 @@ android {
         debug {
             isMinifyEnabled = false
         }
+    }
+}
+
+// ==========================================
+// VALIDATE RELEASE SIGNING
+// Jangan izinkan release tanpa keystore
+// ==========================================
+
+val validateReleaseSigning = tasks.register("validateReleaseSigning") {
+    group = "verification"
+
+    doLast {
+        if (!hasReleaseSigning) {
+            throw GradleException(
+                """
+                NUR QALBU RELEASE SIGNING BELUM SIAP!
+
+                Pastikan file android/key.properties tersedia,
+                password dan alias sudah benar,
+                serta file keystore sudah tersedia.
+
+                APK dan AAB release tidak boleh dibuat
+                tanpa signing key.
+                """.trimIndent()
+            )
+        }
+
+        logger.lifecycle(
+            "Nur Qalbu release signing configuration: VALID"
+        )
+    }
+}
+
+tasks.configureEach {
+    if (name == "assembleRelease" || name == "bundleRelease") {
+        dependsOn(validateReleaseSigning)
     }
 }
 
