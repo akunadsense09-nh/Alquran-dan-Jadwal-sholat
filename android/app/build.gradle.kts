@@ -14,14 +14,15 @@ plugins {
 
 // ==========================================
 // LOAD RELEASE SIGNING
+// key.properties berada di android/key.properties
 // ==========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 
 if (keystorePropertiesFile.isFile) {
-    keystorePropertiesFile.inputStream().use { input ->
-        keystoreProperties.load(input)
+    keystorePropertiesFile.inputStream().use {
+        keystoreProperties.load(it)
     }
 }
 
@@ -41,15 +42,13 @@ val keyPasswordValue =
 // KEYSTORE FILE
 // ==========================================
 
-val releaseKeystore =
-    if (storeFilePath.isNotEmpty()) {
-        file(storeFilePath)
-    } else {
-        file("upload-keystore.jks")
-    }
+val releaseKeystore = if (storeFilePath.isNotEmpty()) {
+    rootProject.file(storeFilePath)
+} else {
+    rootProject.file("app/upload-keystore.jks")
+}
 
 val hasReleaseSigning =
-    storeFilePath.isNotEmpty() &&
     storePasswordValue.isNotEmpty() &&
     keyAliasValue.isNotEmpty() &&
     keyPasswordValue.isNotEmpty() &&
@@ -60,38 +59,26 @@ val hasReleaseSigning =
 // ==========================================
 
 android {
-
     namespace = "com.nurqalbu.nur_qalbu_app"
 
     compileSdk = flutter.compileSdkVersion
-
-    // Android NDK required by Flutter plugins
     ndkVersion = "27.0.12077973"
 
     defaultConfig {
-
         applicationId = "com.nurqalbu.nur_qalbu_app"
-
-        // Minimum Android SDK 23
         minSdk = 23
-
         targetSdk = flutter.targetSdkVersion
-
         versionCode = flutter.versionCode
-
         versionName = flutter.versionName
     }
 
     // ======================================
-    // JAVA 17 + CORE LIBRARY DESUGARING
+    // JAVA 17
     // ======================================
 
     compileOptions {
-
         sourceCompatibility = JavaVersion.VERSION_17
-
         targetCompatibility = JavaVersion.VERSION_17
-
         isCoreLibraryDesugaringEnabled = true
     }
 
@@ -100,17 +87,11 @@ android {
     // ======================================
 
     signingConfigs {
-
         if (hasReleaseSigning) {
-
             create("release") {
-
                 storeFile = releaseKeystore
-
                 storePassword = storePasswordValue
-
                 keyAlias = keyAliasValue
-
                 keyPassword = keyPasswordValue
             }
         }
@@ -121,20 +102,16 @@ android {
     // ======================================
 
     buildTypes {
-
         release {
-
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
 
             isMinifyEnabled = false
-
             isShrinkResources = false
         }
 
         debug {
-
             isMinifyEnabled = false
         }
     }
@@ -145,30 +122,25 @@ android {
 // ==========================================
 
 kotlin {
-
     compilerOptions {
-
         jvmTarget.set(JvmTarget.JVM_17)
     }
 }
 
 // ==========================================
 // CORE LIBRARY DESUGARING
-// REQUIRED BY FLUTTER NOTIFICATIONS
 // ==========================================
 
 dependencies {
-
     coreLibraryDesugaring(
         "com.android.tools:desugar_jdk_libs:2.1.4"
     )
 }
 
 // ==========================================
-// FLUTTER CONFIGURATION
+// FLUTTER
 // ==========================================
 
 flutter {
-
     source = "../.."
 }
