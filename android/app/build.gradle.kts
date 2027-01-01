@@ -19,7 +19,7 @@ plugins {
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties()
 
-if (keystorePropertiesFile.exists()) {
+if (keystorePropertiesFile.isFile) {
     keystorePropertiesFile.inputStream().use { input ->
         keystoreProperties.load(input)
     }
@@ -37,8 +37,13 @@ val keyAliasValue =
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
 
+// file() di sini relatif terhadap folder android/app
 val releaseKeystore =
-    rootProject.file("app/$storeFilePath")
+    if (storeFilePath.isNotEmpty()) {
+        file(storeFilePath)
+    } else {
+        file("upload-keystore.jks")
+    }
 
 val hasReleaseSigning =
     storeFilePath.isNotEmpty() &&
@@ -73,7 +78,7 @@ android {
     }
 
     // ======================================
-    // RELEASE SIGNING
+    // SIGNING CONFIGURATION
     // ======================================
 
     signingConfigs {
@@ -93,8 +98,6 @@ android {
 
     buildTypes {
         release {
-            // Jangan hentikan konfigurasi Gradle
-            // ketika wrapper sedang dibuat.
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -110,7 +113,7 @@ android {
 }
 
 // ==========================================
-// KOTLIN
+// KOTLIN JVM 17
 // ==========================================
 
 kotlin {
