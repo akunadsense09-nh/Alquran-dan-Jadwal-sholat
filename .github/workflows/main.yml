@@ -21,14 +21,27 @@ jobs:
     timeout-minutes: 120
 
     steps:
+
+      # ======================================
+      # 1. CHECKOUT
+      # ======================================
+
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      # ======================================
+      # 2. JAVA 17
+      # ======================================
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
+      # ======================================
+      # 3. FLUTTER 3.29.3
+      # ======================================
 
       - name: Setup Flutter 3.29.3
         uses: subosito/flutter-action@v2
@@ -37,13 +50,23 @@ jobs:
           channel: stable
           cache: true
 
+      # ======================================
+      # 4. CHECK PROJECT
+      # ======================================
+
       - name: Check project files
         shell: bash
         run: |
           set -euo pipefail
+
           test -f pubspec.yaml
           test -f android/app/build.gradle.kts
+
           echo "Project files verified."
+
+      # ======================================
+      # 5. CONFIGURE ANDROID SDK
+      # ======================================
 
       - name: Configure Android SDK
         shell: bash
@@ -53,10 +76,48 @@ jobs:
           FLUTTER_BIN="$(command -v flutter)"
           FLUTTER_ROOT="$(cd "$(dirname "$FLUTTER_BIN")/.." && pwd)"
 
+          mkdir -p android
+
           cat > android/local.properties <<EOF
           flutter.sdk=$FLUTTER_ROOT
           sdk.dir=$ANDROID_HOME
           EOF
+
+          echo "Flutter SDK: $FLUTTER_ROOT"
+          echo "Android SDK: $ANDROID_HOME"
+
+      # ======================================
+      # 6. INSTALL ANDROID NDK 27
+      # ======================================
+
+      - name: Install Android NDK 27
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" \
+              -name sdkmanager -type f | head -n 1)"
+          fi
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "::error::Android sdkmanager not found"
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+
+          "$SDKMANAGER" "ndk;27.0.12077973"
+
+          test -d "$ANDROID_HOME/ndk/27.0.12077973"
+
+          echo "Android NDK 27 installed."
+
+      # ======================================
+      # 7. CONFIGURE GRADLE PLUGINS
+      # ======================================
 
       - name: Configure Android Gradle Plugins
         shell: bash
@@ -67,9 +128,11 @@ jobs:
           pluginManagement {
               val flutterSdkPath = run {
                   val properties = java.util.Properties()
+
                   file("local.properties").inputStream().use {
                       properties.load(it)
                   }
+
                   properties.getProperty("flutter.sdk")
                       ?: error("flutter.sdk not found")
               }
@@ -92,6 +155,192 @@ jobs:
           rootProject.name = "Nur-Qalbu"
           include(":app")
           EOF
+
+          echo "Gradle plugins configured."
+
+      # ======================================
+      # 8. PATCH APP GRADLE AUTOMATICALLY
+      # ======================================
+
+      - name: Fix NDK and Core Library Desugaring
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 <<'PY'
+          from pathlib import Path
+          import re
+          import sys
+
+          path = Path("android/app/build.gradle.kts")
+
+          if not path.is_file():
+              sys.exit("ERROR: build.gradle.kts not found")
+
+          text = path.read_text()
+
+          # ----------------------------------
+          # FIX NDK VERSION
+          # ----------------------------------
+
+          ndk_pattern = r'(?m)^(\s*)ndkVersion\s*=.*$'
+
+          if re.search(ndk_pattern, text):
+              text = re.sub(
+                  ndk_pattern,
+                  r'\1ndkVersion = "27.0.12077973"',
+                  text,
+                  count=1
+              )
+          else:
+              compile_sdk = re.search(
+                  r'(?m)^(\s*)compileSdk\s*=.*$',
+                  text
+              )
+
+              if not compile_sdk:
+                  sys.exit("ERROR: compileSdk declaration not found")
+
+              indent = compile_sdk.group(1)
+
+              position = compile_sdk.end()
+
+              text = (
+                  text[:position]
+                  + '\n'
+                  + indent + 'ndkVersion = "27.0.12077973"'
+                  + text[position:]
+              )
+
+          # ----------------------------------
+          # FUNCTION TO FIND GRADLE BLOCK
+          # ----------------------------------
+
+          def find_block(source, name):
+              match = re.search(
+                  r'\b' + re.escape(name) + r'\s*\{',
+                  source
+              )
+
+              if not match:
+                  return None
+
+              opening = source.find("{", match.start())
+
+              depth = 0
+
+              for i in range(opening, len(source)):
+                  if source[i] == "{":
+                      depth += 1
+                  elif source[i] == "}":
+                      depth -= 1
+
+                      if depth == 0:
+                          return opening, i
+
+              raise RuntimeError(
+                  "Unclosed Gradle block: " + name
+              )
+
+          # ----------------------------------
+          # ENABLE CORE LIBRARY DESUGARING
+          # ----------------------------------
+
+          block = find_block(text, "compileOptions")
+
+          if not block:
+              sys.exit("ERROR: compileOptions block not found")
+
+          opening, closing = block
+
+          compile_options = text[opening + 1:closing]
+
+          if not re.search(
+              r'\bisCoreLibraryDesugaringEnabled\s*=',
+              compile_options
+          ):
+              text = (
+                  text[:closing]
+                  + '\n    isCoreLibraryDesugaringEnabled = true\n'
+                  + text[closing:]
+              )
+
+          # ----------------------------------
+          # ADD DESUGARING DEPENDENCY
+          # ----------------------------------
+
+          block = find_block(text, "dependencies")
+
+          dependency = (
+              '    coreLibraryDesugaring('
+              '"com.android.tools:desugar_jdk_libs:2.1.4")'
+          )
+
+          if block:
+              opening, closing = block
+
+              dependencies = text[opening + 1:closing]
+
+              if "desugar_jdk_libs" not in dependencies:
+                  text = (
+                      text[:closing]
+                      + "\n" + dependency + "\n"
+                      + text[closing:]
+                  )
+          else:
+              text += (
+                  "\n\ndependencies {\n"
+                  + dependency
+                  + "\n}\n"
+              )
+
+          # ----------------------------------
+          # SAVE AND VERIFY
+          # ----------------------------------
+
+          path.write_text(text)
+
+          required = [
+              'ndkVersion = "27.0.12077973"',
+              'isCoreLibraryDesugaringEnabled = true',
+              'com.android.tools:desugar_jdk_libs:2.1.4'
+          ]
+
+          for item in required:
+              if item not in text:
+                  sys.exit("ERROR: Missing configuration: " + item)
+
+          print("NDK 27 configured.")
+          print("Core Library Desugaring enabled.")
+          print("Desugaring dependency configured.")
+          print("Gradle configuration successfully patched.")
+          PY
+
+          echo "===== FINAL APP GRADLE ====="
+          cat android/app/build.gradle.kts
+
+      # ======================================
+      # 9. VERIFY ANDROID CONFIGURATION
+      # ======================================
+
+      - name: Verify Android Configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="android/app/build.gradle.kts"
+
+          grep -F 'ndkVersion = "27.0.12077973"' "$FILE"
+
+          grep -F 'isCoreLibraryDesugaringEnabled = true' "$FILE"
+
+          grep -F 'com.android.tools:desugar_jdk_libs:2.1.4' "$FILE"
+
+          echo "Android configuration verified."
+
+      # ======================================
+      # 10. INSTALL GRADLE
+      # ======================================
 
       - name: Install Gradle 8.11.1 launcher
         shell: bash
@@ -118,6 +367,7 @@ jobs:
               -o "$INSTALL/${DIST}.zip"
 
             unzip -q -o "$INSTALL/${DIST}.zip" -d "$INSTALL"
+
             rm -f "$INSTALL/${DIST}.zip"
           fi
 
@@ -133,6 +383,12 @@ jobs:
           zipStorePath=wrapper/dists
           distributionUrl=https\://services.gradle.org/distributions/gradle-8.11.1-bin.zip
           EOF
+
+          echo "Gradle launcher configured."
+
+      # ======================================
+      # 11. RELEASE SIGNING
+      # ======================================
 
       - name: Configure Release Signing
         shell: bash
@@ -167,6 +423,10 @@ jobs:
 
           echo "Release signing configured."
 
+      # ======================================
+      # 12. VERIFY KEYSTORE
+      # ======================================
+
       - name: Verify Release Signing
         shell: bash
         env:
@@ -184,38 +444,82 @@ jobs:
             -alias "$KEY_ALIAS" \
             >/dev/null
 
-          echo "Keystore verified."
+          echo "Release keystore verified."
+
+      # ======================================
+      # 13. FLUTTER DEPENDENCIES
+      # ======================================
 
       - name: Get Flutter dependencies
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Flutter version:"
           flutter --version
 
-          echo "Resolving dependencies:"
           flutter pub get
 
-          echo "Checking audioplayers:"
-          flutter pub deps | grep audioplayers
+          flutter pub deps | grep -E \
+            'audioplayers|flutter_local_notifications'
+
+      # ======================================
+      # 14. VERIFY GRADLE
+      # ======================================
 
       - name: Verify Gradle
         working-directory: android
         shell: bash
         run: |
           set -euo pipefail
+
           ./gradlew --version
+
           ./gradlew projects
 
+      # ======================================
+      # 15. FLUTTER ANALYZE
+      # ======================================
+
       - name: Analyze Flutter project
-        run: flutter analyze --no-fatal-infos
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          flutter analyze --no-fatal-infos
+
+      # ======================================
+      # 16. BUILD RELEASE APK
+      # ======================================
 
       - name: Build Release APK
-        run: flutter build apk --release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          flutter build apk --release
+
+          test -s build/app/outputs/flutter-apk/app-release.apk
+
+          echo "Release APK successfully built."
+
+      # ======================================
+      # 17. BUILD RELEASE AAB
+      # ======================================
 
       - name: Build Release AAB
-        run: flutter build appbundle --release
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          flutter build appbundle --release
+
+          test -s build/app/outputs/bundle/release/app-release.aab
+
+          echo "Release AAB successfully built."
+
+      # ======================================
+      # 18. VERIFY OUTPUT
+      # ======================================
 
       - name: Verify APK and AAB
         shell: bash
@@ -228,11 +532,17 @@ jobs:
           test -s "$APK"
           test -s "$AAB"
 
-          echo "APK:"
+          echo "===== APK ====="
           ls -lh "$APK"
 
-          echo "AAB:"
+          echo "===== AAB ====="
           ls -lh "$AAB"
+
+          echo "Both release files verified."
+
+      # ======================================
+      # 19. UPLOAD ARTIFACTS
+      # ======================================
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
