@@ -14,8 +14,7 @@ plugins {
 }
 
 // ==========================================
-// RELEASE SIGNING PROPERTIES
-// File: android/key.properties
+// RELEASE SIGNING
 // ==========================================
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -33,12 +32,13 @@ val storeFilePath =
 val storePasswordValue =
     keystoreProperties.getProperty("storePassword")?.trim().orEmpty()
 
-val keyAliasValue =
-    keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
-
 val keyPasswordValue =
     keystoreProperties.getProperty("keyPassword")?.trim().orEmpty()
 
+val keyAliasValue =
+    keystoreProperties.getProperty("keyAlias")?.trim().orEmpty()
+
+// Path relatif dihitung dari folder android/
 val releaseKeystore = if (storeFilePath.isNotEmpty()) {
     rootProject.file(storeFilePath)
 } else {
@@ -46,9 +46,11 @@ val releaseKeystore = if (storeFilePath.isNotEmpty()) {
 }
 
 val hasReleaseSigning =
+    keystorePropertiesFile.isFile &&
+    storeFilePath.isNotEmpty() &&
     storePasswordValue.isNotEmpty() &&
-    keyAliasValue.isNotEmpty() &&
     keyPasswordValue.isNotEmpty() &&
+    keyAliasValue.isNotEmpty() &&
     releaseKeystore.isFile
 
 // ==========================================
@@ -63,29 +65,20 @@ android {
 
     defaultConfig {
         applicationId = "com.nurqalbu.nur_qalbu_app"
-
-        // Android 6+ termasuk Android 8 sampai 15
         minSdk = 23
-
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
-    // ======================================
     // JAVA 17
-    // ======================================
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
         isCoreLibraryDesugaringEnabled = true
     }
 
-    // ======================================
-    // SIGNING CONFIGURATION
-    // ======================================
-
+    // RELEASE SIGNING
     signingConfigs {
         if (hasReleaseSigning) {
             create("release") {
@@ -97,10 +90,7 @@ android {
         }
     }
 
-    // ======================================
     // BUILD TYPES
-    // ======================================
-
     buildTypes {
         release {
             if (hasReleaseSigning) {
@@ -119,34 +109,53 @@ android {
 
 // ==========================================
 // VALIDATE RELEASE SIGNING
-// Jangan izinkan release tanpa keystore
 // ==========================================
 
 val validateReleaseSigning = tasks.register("validateReleaseSigning") {
     group = "verification"
+    description = "Validates Nur Qalbu release signing configuration."
 
     doLast {
+        if (!keystorePropertiesFile.isFile) {
+            throw GradleException(
+                "NUR QALBU: android/key.properties tidak ditemukan!"
+            )
+        }
+
+        if (storePasswordValue.isEmpty() ||
+            keyPasswordValue.isEmpty() ||
+            keyAliasValue.isEmpty()
+        ) {
+            throw GradleException(
+                "NUR QALBU: Password atau alias signing belum lengkap!"
+            )
+        }
+
+        if (!releaseKeystore.isFile) {
+            throw GradleException(
+                "NUR QALBU: Keystore tidak ditemukan: ${releaseKeystore.absolutePath}"
+            )
+        }
+
         if (!hasReleaseSigning) {
             throw GradleException(
-                """
-                NUR QALBU RELEASE SIGNING BELUM SIAP!
-
-                Pastikan file android/key.properties tersedia,
-                password dan alias sudah benar,
-                serta file keystore sudah tersedia.
-
-                APK dan AAB release tidak boleh dibuat
-                tanpa signing key.
-                """.trimIndent()
+                "NUR QALBU: Konfigurasi release signing tidak valid!"
             )
         }
 
         logger.lifecycle(
-            "Nur Qalbu release signing configuration: VALID"
+            "NUR QALBU: RELEASE SIGNING CONFIGURATION VALID"
+        )
+        logger.lifecycle(
+            "Keystore: ${releaseKeystore.absolutePath}"
+        )
+        logger.lifecycle(
+            "Alias: $keyAliasValue"
         )
     }
 }
 
+// Pastikan signing divalidasi sebelum build release.
 tasks.configureEach {
     if (name == "assembleRelease" || name == "bundleRelease") {
         dependsOn(validateReleaseSigning)
