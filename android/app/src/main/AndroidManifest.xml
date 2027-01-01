@@ -1,11 +1,12 @@
+
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Koneksi internet dan status jaringan untuk Al-Qur'an/AdMob -->
+    <!-- Internet dan status jaringan -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
-    <!-- Lokasi hanya diminta saat pengguna memakai fitur lokasi jadwal sholat -->
+    <!-- Lokasi untuk jadwal sholat dan arah kiblat -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
@@ -16,7 +17,7 @@
         android:allowBackup="true"
         android:supportsRtl="true">
 
-        <!-- Gunakan ID aplikasi uji AdMob sampai ID aplikasi produksi tersedia. -->
+        <!-- AdMob App ID pengujian -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3940256099942544~3347511713" />
@@ -46,11 +47,12 @@
             android:value="2" />
     </application>
 
-    <!-- Diperlukan oleh fitur berbagi teks pada Android versi baru. -->
+    <!-- Dukungan berbagi teks -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
             <data android:mimeType="text/plain" />
         </intent>
     </queries>
+
 </manifest>
