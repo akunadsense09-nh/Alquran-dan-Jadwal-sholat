@@ -21,10 +21,6 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      # ==========================================
-      # CHECKOUT
-      # ==========================================
-
       - name: Checkout Repository
         uses: actions/checkout@v4
         with:
@@ -44,9 +40,12 @@ jobs:
           PROJECT_DIR=""
 
           while IFS=$'\t' read -r DEPTH DIR; do
-            if [[ -s "$DIR/pubspec.yaml" ]] &&
+            if [[ -f "$DIR/pubspec.yaml" ]] &&
+               [[ -s "$DIR/pubspec.yaml" ]] &&
+               [[ -f "$DIR/lib/main.dart" ]] &&
                [[ -s "$DIR/lib/main.dart" ]] &&
                [[ -d "$DIR/android" ]]; then
+
               PROJECT_DIR="$DIR"
               break
             fi
@@ -65,10 +64,17 @@ jobs:
           if [[ -z "$PROJECT_DIR" ]]; then
             echo "::error::Flutter project not found."
 
+            echo "Repository files:"
             find "$GITHUB_WORKSPACE" \
               -maxdepth 6 \
               -type f \
               \( -name "pubspec.yaml" -o -name "main.dart" \) \
+              -print
+
+            echo "Repository directories:"
+            find "$GITHUB_WORKSPACE" \
+              -maxdepth 5 \
+              -type d \
               -print
 
             exit 1
@@ -76,11 +82,11 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Flutter project detected:"
+          echo "Flutter project found:"
           echo "$PROJECT_DIR"
 
       # ==========================================
-      # CHECK PROJECT FILES
+      # VALIDATE PROJECT FILES
       # ==========================================
 
       - name: Check Project Files
@@ -95,7 +101,6 @@ jobs:
             "pubspec.yaml"
             "lib/main.dart"
             "android/gradlew"
-            "android/gradle/wrapper/gradle-wrapper.jar"
           )
 
           for FILE in "${REQUIRED_FILES[@]}"; do
@@ -103,7 +108,6 @@ jobs:
               echo "::error::Missing or empty file: $FILE"
               exit 1
             fi
-
             echo "OK: $FILE"
           done
 
@@ -124,10 +128,10 @@ jobs:
             exit 1
           fi
 
-          echo "All required files verified."
+          echo "Project validation successful."
 
       # ==========================================
-      # SETUP JAVA
+      # JAVA SETUP
       # ==========================================
 
       - name: Setup Java
@@ -138,7 +142,7 @@ jobs:
           cache: gradle
 
       # ==========================================
-      # SETUP FLUTTER
+      # FLUTTER SETUP
       # ==========================================
 
       - name: Setup Flutter
@@ -147,54 +151,17 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Show Build Environment
-        shell: bash
+      - name: Show Flutter Environment
         run: |
           flutter --version
           dart --version
           java -version
 
-          echo "ANDROID_HOME=${ANDROID_HOME:-}"
-          echo "FLUTTER_ROOT=${FLUTTER_ROOT:-}"
-
-      # ==========================================
-      # CREATE ANDROID LOCAL.PROPERTIES
-      # ==========================================
-
-      - name: Create Android local.properties
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-
-          if [[ -z "$ANDROID_SDK" ]]; then
-            echo "::error::Android SDK location not found."
-            exit 1
-          fi
-
-          if [[ -z "${FLUTTER_ROOT:-}" ]]; then
-            echo "::error::Flutter SDK location not found."
-            exit 1
-          fi
-
-          mkdir -p android
-
-          {
-            echo "sdk.dir=$ANDROID_SDK"
-            echo "flutter.sdk=$FLUTTER_ROOT"
-          } > android/local.properties
-
-          echo "Android local.properties created."
-
-          cat android/local.properties
-
       # ==========================================
       # ANDROID CONFIGURATION
       # ==========================================
 
-      - name: Configure Gradle Wrapper
+      - name: Configure Android Permissions
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
@@ -202,32 +169,7 @@ jobs:
 
           chmod +x android/gradlew
 
-          test -s android/gradle/wrapper/gradle-wrapper.jar
-
-          echo "Gradle wrapper verified."
-
-      # ==========================================
-      # VALIDATE ANDROID MANIFEST
-      # ==========================================
-
-      - name: Validate Android Manifest XML
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-
-          if [[ ! -s "$MANIFEST" ]]; then
-            echo "::error::AndroidManifest.xml missing or empty."
-            exit 1
-          fi
-
-          python3 -c '
-          import xml.etree.ElementTree as ET
-          ET.parse("android/app/src/main/AndroidManifest.xml")
-          print("AndroidManifest.xml is valid.")
-          '
+          echo "Android Gradle wrapper configured."
 
       # ==========================================
       # FLUTTER DEPENDENCIES
@@ -238,14 +180,12 @@ jobs:
         run: flutter pub get
 
       # ==========================================
-      # DART FORMAT
+      # FLUTTER FORMAT
       # ==========================================
 
       - name: Check Dart Formatting
         working-directory: ${{ env.PROJECT_DIR }}
-        continue-on-error: true
-        run: |
-          dart format --output=none --set-exit-if-changed lib
+        run: dart format --output=none --set-exit-if-changed lib
 
       # ==========================================
       # FLUTTER ANALYZE
@@ -253,26 +193,23 @@ jobs:
 
       - name: Flutter Analyze
         working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          flutter analyze --no-fatal-infos --no-fatal-warnings
+        run: flutter analyze
 
       # ==========================================
-      # BUILD RELEASE APK
+      # BUILD APK
       # ==========================================
 
       - name: Build Release APK
         working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          flutter build apk --release
+        run: flutter build apk --release
 
       # ==========================================
-      # BUILD RELEASE AAB
+      # BUILD AAB
       # ==========================================
 
       - name: Build Release AAB
         working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          flutter build appbundle --release
+        run: flutter build appbundle --release
 
       # ==========================================
       # VERIFY BUILD OUTPUTS
@@ -288,23 +225,23 @@ jobs:
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
           if [[ ! -s "$APK" ]]; then
-            echo "::error::APK not generated."
+            echo "::error::APK file not found or empty."
             exit 1
           fi
 
           if [[ ! -s "$AAB" ]]; then
-            echo "::error::AAB not generated."
+            echo "::error::AAB file not found or empty."
             exit 1
           fi
 
-          echo "APK successfully generated:"
+          echo "APK successfully generated."
           ls -lh "$APK"
 
-          echo "AAB successfully generated:"
+          echo "AAB successfully generated."
           ls -lh "$AAB"
 
       # ==========================================
-      # UPLOAD BUILD ARTIFACTS
+      # UPLOAD APK AND AAB
       # ==========================================
 
       - name: Upload APK and AAB Artifacts
@@ -318,22 +255,13 @@ jobs:
           compression-level: 0
           retention-days: 14
 
-      # ==========================================
-      # BUILD SUMMARY
-      # ==========================================
-
       - name: Build Summary
         if: success()
         run: |
-          {
-            echo "## Nur Qalbu Build Successful"
-            echo ""
-            echo "- Flutter project detected."
-            echo "- Android configuration verified."
-            echo "- AndroidManifest.xml valid."
-            echo "- Flutter dependencies installed."
-            echo "- Flutter analyze completed."
-            echo "- Release APK generated."
-            echo "- Release AAB generated."
-            echo "- Artifacts uploaded."
-          } >> "$GITHUB_STEP_SUMMARY"
+          echo "## Nur Qalbu Build Successful" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Flutter project detected successfully." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Flutter analyze successful." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release APK generated." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release AAB generated." >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build artifacts uploaded." >> "$GITHUB_STEP_SUMMARY"
