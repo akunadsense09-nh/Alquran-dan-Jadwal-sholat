@@ -10,7 +10,7 @@
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
 
-    <!-- NOTIFIKASI -->
+    <!-- NOTIFIKASI DAN ALARM -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.VIBRATE" />
@@ -23,12 +23,12 @@
         android:allowBackup="true"
         android:supportsRtl="true">
 
-        <!-- Google Mobile Ads TEST APP ID -->
+        <!-- GOOGLE MOBILE ADS TEST APP ID -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-3940256099942544~3347511713" />
 
-        <!-- MAIN ACTIVITY -->
+        <!-- MAIN FLUTTER ACTIVITY -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
@@ -50,14 +50,14 @@
 
         </activity>
 
-        <!-- FLUTTER EMBEDDING -->
+        <!-- FLUTTER EMBEDDING VERSION -->
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
 
     </application>
 
-    <!-- ANDROID QUERIES -->
+    <!-- ANDROID PACKAGE VISIBILITY -->
     <queries>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT" />
