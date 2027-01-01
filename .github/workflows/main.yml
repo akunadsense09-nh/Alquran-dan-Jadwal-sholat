@@ -302,24 +302,39 @@ jobs:
           set -Eeuo pipefail
 
           SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          NDK_DIR="$ANDROID_HOME/ndk/28.2.13676358"
 
           if [[ ! -x "$SDKMANAGER" ]]; then
             echo "::error::Android sdkmanager not found."
             exit 1
           fi
 
-          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
 
-          if [[ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]]; then
+          if [[ ! -s "$NDK_DIR/source.properties" ]]; then
+            echo "Installing Android NDK 28.2.13676358..."
+
             "$SDKMANAGER" --install "ndk;28.2.13676358"
+          else
+            echo "Android NDK already installed."
           fi
 
-          test -d "$ANDROID_HOME/ndk/28.2.13676358"
+          if [[ ! -s "$NDK_DIR/source.properties" ]]; then
+            echo "::error::Android NDK installation incomplete."
+            exit 1
+          fi
 
-          echo "Android NDK ready."
+          grep -Fq \
+            "Pkg.Revision = 28.2.13676358" \
+            "$NDK_DIR/source.properties" || {
+              echo "::error::Unexpected Android NDK version."
+              exit 1
+            }
+
+          echo "Android NDK 28.2.13676358 ready."
 
       # ==========================================
-      # VALIDATE ANDROID MANIFEST
+      # VALIDATE ANDROID MANIFEST XML
       # ==========================================
 
       - name: Validate Android Manifest XML
@@ -328,26 +343,109 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
 
-          path = Path("android/app/src/main/AndroidManifest.xml")
+          echo "Checking Android Manifest..."
 
-          if not path.is_file():
-              raise SystemExit("Manifest not found.")
+          if [[ ! -s "$MANIFEST" ]]; then
+            echo "::error::AndroidManifest.xml not found or empty."
+            exit 1
+          fi
 
-          content = path.read_text(
-              encoding="utf-8-sig"
-          ).lstrip()
+          # Validate UTF-8, BOM and control characters.
+          python3 - "$MANIFEST" <<'PY'
+          import pathlib
+          import sys
 
-          if not content:
-              raise SystemExit("Manifest is empty.")
+          path = pathlib.Path(sys.argv[1])
+          data = path.read_bytes()
 
-          ET.fromstring(content)
+          if data.startswith(b"\xef\xbb\xbf"):
+              raise SystemExit("ERROR: UTF-8 BOM detected.")
 
-          print("AndroidManifest.xml is valid.")
+          try:
+              data.decode("utf-8")
+          except UnicodeDecodeError as error:
+              raise SystemExit(f"ERROR: Invalid UTF-8: {error}")
+
+          for index, byte in enumerate(data):
+              if byte < 32 and byte not in (9, 10, 13):
+                  raise SystemExit(
+                      f"ERROR: Invalid control character at byte {index}"
+                  )
+
+          print("UTF-8 encoding: OK")
+          print("BOM check: OK")
+          print("Control characters: OK")
           PY
+
+          # Install XML validator.
+          sudo apt-get update -qq
+          sudo apt-get install -y libxml2-utils
+
+          # Validate XML syntax.
+          xmllint --noout "$MANIFEST"
+
+          # Validate manifest structure.
+          python3 - "$MANIFEST" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          path = sys.argv[1]
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+
+          root = ET.parse(path).getroot()
+
+          if root.tag != "manifest":
+              raise SystemExit("ERROR: Invalid manifest root.")
+
+          application = root.find("application")
+
+          if application is None:
+              raise SystemExit("ERROR: Application tag not found.")
+
+          main_activity = None
+
+          for activity in application.findall("activity"):
+              if activity.get(android_ns + "name") == ".MainActivity":
+                  main_activity = activity
+                  break
+
+          if main_activity is None:
+              raise SystemExit("ERROR: MainActivity not found.")
+
+          launcher = False
+
+          for intent_filter in main_activity.findall("intent-filter"):
+              actions = [
+                  item.get(android_ns + "name")
+                  for item in intent_filter.findall("action")
+              ]
+
+              categories = [
+                  item.get(android_ns + "name")
+                  for item in intent_filter.findall("category")
+              ]
+
+              if (
+                  "android.intent.action.MAIN" in actions
+                  and "android.intent.category.LAUNCHER" in categories
+              ):
+                  launcher = True
+                  break
+
+          if not launcher:
+              raise SystemExit(
+                  "ERROR: Launcher intent-filter not found."
+              )
+
+          print("Manifest root: OK")
+          print("Application tag: OK")
+          print("MainActivity: OK")
+          print("Launcher intent-filter: OK")
+          PY
+
+          echo "AndroidManifest.xml validation successful."
 
       # ==========================================
       # VALIDATE CORE LIBRARY DESUGARING
@@ -422,7 +520,7 @@ jobs:
             }
 
           if grep -Eq \
-            'JvmTarget\.JVM_21|JavaVersion\.VERSION_21|jvmToolchain\(21\)' \
+            'JvmTarget\.JVM_21|JavaVersion\.VERSION_21|jvmToolchain[[:space:]]*\([[:space:]]*21[[:space:]]*\)' \
             "$GRADLE_FILE"; then
             echo "::error::Unexpected JVM 21 target found."
             exit 1
