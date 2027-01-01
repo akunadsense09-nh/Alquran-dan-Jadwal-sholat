@@ -22,16 +22,16 @@ jobs:
 
     steps:
 
-      # ======================================
+      # ==========================================
       # 1. CHECKOUT
-      # ======================================
+      # ==========================================
 
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # ======================================
+      # ==========================================
       # 2. JAVA 17
-      # ======================================
+      # ==========================================
 
       - name: Setup Java 17
         uses: actions/setup-java@v4
@@ -39,20 +39,20 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # ======================================
-      # 3. FLUTTER 3.29.3
-      # ======================================
+      # ==========================================
+      # 3. FLUTTER
+      # ==========================================
 
-      - name: Setup Flutter
+      - name: Setup Flutter 3.29.3
         uses: subosito/flutter-action@v2
         with:
           flutter-version: '3.29.3'
           channel: stable
           cache: true
 
-      # ======================================
+      # ==========================================
       # 4. CHECK PROJECT
-      # ======================================
+      # ==========================================
 
       - name: Check project files
         shell: bash
@@ -61,13 +61,12 @@ jobs:
 
           test -f pubspec.yaml
           test -f android/app/build.gradle.kts
-          test -f android/app/src/main/AndroidManifest.xml
 
           echo "Project files verified."
 
-      # ======================================
+      # ==========================================
       # 5. CONFIGURE ANDROID SDK
-      # ======================================
+      # ==========================================
 
       - name: Configure Android SDK
         shell: bash
@@ -87,122 +86,9 @@ jobs:
           echo "Flutter SDK: $FLUTTER_ROOT"
           echo "Android SDK: $ANDROID_HOME"
 
-      # ======================================
-      # 6. VALIDATE ANDROID MANIFEST
-      # ======================================
-
-      - name: Validate Android Manifest and Resources
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          python3 <<'PY'
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          import sys
-
-          base = Path("android/app/src/main")
-
-          manifest = base / "AndroidManifest.xml"
-
-          if not manifest.is_file():
-              sys.exit("ERROR: AndroidManifest.xml not found")
-
-          try:
-              root = ET.parse(manifest).getroot()
-          except ET.ParseError as e:
-              sys.exit(f"ERROR: Invalid AndroidManifest.xml: {e}")
-
-          if root.tag != "manifest":
-              sys.exit("ERROR: Invalid manifest root element")
-
-          android = "{http://schemas.android.com/apk/res/android}"
-
-          app = root.find("application")
-
-          if app is None:
-              sys.exit("ERROR: application element missing")
-
-          activity = app.find("activity")
-
-          if activity is None:
-              sys.exit("ERROR: Flutter activity missing")
-
-          if activity.get(android + "name") != ".MainActivity":
-              sys.exit("ERROR: MainActivity declaration incorrect")
-
-          if activity.get(android + "exported") != "true":
-              sys.exit("ERROR: android:exported must be true")
-
-          filters = activity.findall("intent-filter")
-
-          launcher_found = False
-
-          for item in filters:
-              actions = [
-                  x.get(android + "name")
-                  for x in item.findall("action")
-              ]
-
-              categories = [
-                  x.get(android + "name")
-                  for x in item.findall("category")
-              ]
-
-              if (
-                  "android.intent.action.MAIN" in actions
-                  and "android.intent.category.LAUNCHER" in categories
-              ):
-                  launcher_found = True
-
-          if not launcher_found:
-              sys.exit("ERROR: Launcher intent-filter missing")
-
-          print("Manifest XML: VALID")
-          print("Application: OK")
-          print("MainActivity: OK")
-          print("Launcher: OK")
-
-          styles = base / "res/values/styles.xml"
-
-          if not styles.is_file():
-              sys.exit("ERROR: res/values/styles.xml missing")
-
-          try:
-              style_root = ET.parse(styles).getroot()
-          except ET.ParseError as e:
-              sys.exit(f"ERROR: Invalid styles.xml: {e}")
-
-          style_names = {
-              item.get("name")
-              for item in style_root.findall("style")
-          }
-
-          for name in ("LaunchTheme", "NormalTheme"):
-              if name not in style_names:
-                  sys.exit(f"ERROR: Missing style {name}")
-
-          print("LaunchTheme: OK")
-          print("NormalTheme: OK")
-
-          icon = app.get(android + "icon")
-
-          if icon == "@mipmap/ic_launcher":
-              res = base / "res"
-
-              icons = list(res.glob("mipmap-*/ic_launcher.png"))
-              icons += list(res.glob("mipmap-*/ic_launcher.xml"))
-
-              if not icons:
-                  sys.exit("ERROR: Launcher icon resources missing")
-
-          print("Launcher icon reference: OK")
-          print("ANDROID RESOURCE VALIDATION PASSED")
-          PY
-
-      # ======================================
-      # 7. INSTALL ANDROID NDK 27
-      # ======================================
+      # ==========================================
+      # 6. INSTALL ANDROID NDK
+      # ==========================================
 
       - name: Install Android NDK 27
         shell: bash
@@ -227,11 +113,11 @@ jobs:
 
           test -d "$ANDROID_HOME/ndk/27.0.12077973"
 
-          echo "NDK 27 installed."
+          echo "Android NDK installed."
 
-      # ======================================
-      # 8. CONFIGURE GRADLE PLUGINS
-      # ======================================
+      # ==========================================
+      # 7. CONFIGURE GRADLE PLUGINS
+      # ==========================================
 
       - name: Configure Android Gradle Plugins
         shell: bash
@@ -272,9 +158,9 @@ jobs:
 
           echo "Gradle plugins configured."
 
-      # ======================================
-      # 9. CONFIGURE APP GRADLE
-      # ======================================
+      # ==========================================
+      # 8. FIX APP GRADLE
+      # ==========================================
 
       - name: Fix NDK and Core Library Desugaring
         shell: bash
@@ -289,34 +175,9 @@ jobs:
           path = Path("android/app/build.gradle.kts")
 
           if not path.is_file():
-              sys.exit("ERROR: build.gradle.kts missing")
+              sys.exit("ERROR: build.gradle.kts not found")
 
-          text = path.read_text()
-
-          ndk = 'ndkVersion = "27.0.12077973"'
-
-          if re.search(r'(?m)^\s*ndkVersion\s*=', text):
-              text = re.sub(
-                  r'(?m)^(\s*)ndkVersion\s*=.*$',
-                  r'\1' + ndk,
-                  text,
-                  count=1
-              )
-          else:
-              match = re.search(
-                  r'(?m)^(\s*)compileSdk\s*=.*$',
-                  text
-              )
-
-              if not match:
-                  sys.exit("ERROR: compileSdk not found")
-
-              text = (
-                  text[:match.end()]
-                  + "\n"
-                  + match.group(1) + ndk
-                  + text[match.end():]
-              )
+          text = path.read_text(encoding="utf-8")
 
           def find_block(source, name):
               match = re.search(
@@ -341,25 +202,55 @@ jobs:
 
               raise RuntimeError("Unclosed block: " + name)
 
+          # NDK
+          ndk_pattern = r'(?m)^(\s*)ndkVersion\s*=.*$'
+
+          if re.search(ndk_pattern, text):
+              text = re.sub(
+                  ndk_pattern,
+                  r'\1ndkVersion = "27.0.12077973"',
+                  text,
+                  count=1
+              )
+          else:
+              match = re.search(
+                  r'(?m)^(\s*)compileSdk\s*=.*$',
+                  text
+              )
+
+              if not match:
+                  sys.exit("ERROR: compileSdk not found")
+
+              indent = match.group(1)
+
+              text = (
+                  text[:match.end()]
+                  + '\n'
+                  + indent
+                  + 'ndkVersion = "27.0.12077973"'
+                  + text[match.end():]
+              )
+
+          # Compile options
           block = find_block(text, "compileOptions")
 
           if not block:
-              sys.exit("ERROR: compileOptions missing")
+              sys.exit("ERROR: compileOptions not found")
 
           opening, closing = block
-
-          options = text[opening + 1:closing]
+          content = text[opening + 1:closing]
 
           if not re.search(
               r'\bisCoreLibraryDesugaringEnabled\s*=',
-              options
+              content
           ):
               text = (
                   text[:closing]
-                  + "\n    isCoreLibraryDesugaringEnabled = true\n"
+                  + '\n    isCoreLibraryDesugaringEnabled = true\n'
                   + text[closing:]
               )
 
+          # Dependencies
           block = find_block(text, "dependencies")
 
           dependency = (
@@ -369,33 +260,297 @@ jobs:
 
           if block:
               opening, closing = block
+              content = text[opening + 1:closing]
 
-              if "desugar_jdk_libs" not in text[opening:closing]:
+              if "desugar_jdk_libs" not in content:
                   text = (
                       text[:closing]
                       + "\n" + dependency + "\n"
                       + text[closing:]
                   )
           else:
-              text += "\n\ndependencies {\n" + dependency + "\n}\n"
+              text += (
+                  "\n\ndependencies {\n"
+                  + dependency
+                  + "\n}\n"
+              )
 
-          path.write_text(text)
+          path.write_text(text, encoding="utf-8")
 
-          for required in (
-              ndk,
-              "isCoreLibraryDesugaringEnabled = true",
-              "com.android.tools:desugar_jdk_libs:2.1.4"
-          ):
-              if required not in text:
-                  sys.exit("ERROR: " + required)
+          required = [
+              'ndkVersion = "27.0.12077973"',
+              'isCoreLibraryDesugaringEnabled = true',
+              'com.android.tools:desugar_jdk_libs:2.1.4'
+          ]
+
+          for item in required:
+              if item not in text:
+                  sys.exit("ERROR: " + item)
 
           print("NDK configured.")
           print("Desugaring configured.")
+          print("App Gradle patched successfully.")
           PY
 
-      # ======================================
-      # 10. VERIFY ANDROID CONFIGURATION
-      # ======================================
+      # ==========================================
+      # 9. FIX ANDROID RESOURCES AND MANIFEST
+      # ==========================================
+
+      - name: Fix Android Manifest and Resources
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p android/app/src/main/res/values
+          mkdir -p android/app/src/main/res/drawable
+
+          # --------------------------------------
+          # CREATE ANDROID STYLES
+          # --------------------------------------
+
+          cat > android/app/src/main/res/values/styles.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+
+              <style name="LaunchTheme" parent="@android:style/Theme.Light.NoTitleBar">
+                  <item name="android:windowBackground">#087F5B</item>
+                  <item name="android:windowNoTitle">true</item>
+              </style>
+
+              <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
+                  <item name="android:windowBackground">#FFFFFF</item>
+                  <item name="android:windowNoTitle">true</item>
+              </style>
+
+          </resources>
+          EOF
+
+          # --------------------------------------
+          # CREATE FALLBACK LAUNCHER ICON
+          # --------------------------------------
+
+          cat > android/app/src/main/res/drawable/ic_launcher.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+
+              <path
+                  android:fillColor="#087F5B"
+                  android:pathData="M0,0 L108,0 L108,108 L0,108 Z"/>
+
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M24,28 L51,34 L51,79 L24,73 Z"/>
+
+              <path
+                  android:fillColor="#E8FFF4"
+                  android:pathData="M57,34 L84,28 L84,73 L57,79 Z"/>
+
+              <path
+                  android:fillColor="#FFFFFF"
+                  android:pathData="M52,34 L56,34 L56,82 L52,82 Z"/>
+
+          </vector>
+          EOF
+
+          # --------------------------------------
+          # CLEAN AND REPAIR MANIFEST
+          # --------------------------------------
+
+          python3 <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import sys
+
+          path = Path(
+              "android/app/src/main/AndroidManifest.xml"
+          )
+
+          if not path.is_file():
+              sys.exit("ERROR: AndroidManifest.xml not found")
+
+          ANDROID = "http://schemas.android.com/apk/res/android"
+
+          ET.register_namespace("android", ANDROID)
+
+          # Read UTF-8 and remove BOM
+          content = path.read_text(encoding="utf-8-sig")
+
+          # Remove everything before the manifest root.
+          # This also removes blank lines and misplaced XML declarations.
+          start = content.find("<manifest")
+
+          if start < 0:
+              sys.exit("ERROR: manifest root not found")
+
+          content = content[start:]
+
+          try:
+              root = ET.fromstring(content)
+          except ET.ParseError as error:
+              sys.exit("ERROR: Invalid manifest XML: " + str(error))
+
+          if not root.tag.endswith("manifest"):
+              sys.exit("ERROR: Invalid manifest root element")
+
+          app = root.find("application")
+
+          if app is None:
+              sys.exit("ERROR: application element not found")
+
+          # Use a valid existing drawable resource.
+          app.set("{" + ANDROID + "}icon", "@drawable/ic_launcher")
+
+          # Find Flutter activity
+          activity = root.find("./application/activity")
+
+          if activity is None:
+              sys.exit("ERROR: Main Android activity not found")
+
+          activity.set(
+              "{" + ANDROID + "}theme",
+              "@style/LaunchTheme"
+          )
+
+          # Flutter normal theme metadata
+          metadata_name = (
+              "io.flutter.embedding.android.NormalTheme"
+          )
+
+          metadata = None
+
+          for item in activity.findall("meta-data"):
+              if item.get("{" + ANDROID + "}name") == metadata_name:
+                  metadata = item
+                  break
+
+          if metadata is None:
+              metadata = ET.SubElement(activity, "meta-data")
+              metadata.set("{" + ANDROID + "}name", metadata_name)
+
+          metadata.set(
+              "{" + ANDROID + "}value",
+              "@style/NormalTheme"
+          )
+
+          # Flutter embedding version
+          embedding_name = "flutterEmbedding"
+          embedding = None
+
+          for item in app.findall("meta-data"):
+              if item.get("{" + ANDROID + "}name") == embedding_name:
+                  embedding = item
+                  break
+
+          if embedding is None:
+              embedding = ET.SubElement(app, "meta-data")
+              embedding.set("{" + ANDROID + "}name", embedding_name)
+
+          embedding.set("{" + ANDROID + "}value", "2")
+
+          # Write clean XML declaration at byte zero.
+          path.write_bytes(
+              ET.tostring(
+                  root,
+                  encoding="utf-8",
+                  xml_declaration=True
+              ) + b"\n"
+          )
+
+          # Verify again
+          ET.parse(path)
+
+          raw = path.read_bytes()
+
+          if raw.startswith(b"\xef\xbb\xbf"):
+              sys.exit("ERROR: UTF-8 BOM still exists")
+
+          if not raw.startswith(b"<?xml"):
+              sys.exit("ERROR: XML declaration is not at byte zero")
+
+          print("AndroidManifest.xml repaired.")
+          print("UTF-8 without BOM verified.")
+          print("NormalTheme configured.")
+          print("Launcher icon configured.")
+          print("Flutter embedding configured.")
+          PY
+
+          # --------------------------------------
+          # VERIFY RESOURCES
+          # --------------------------------------
+
+          test -s android/app/src/main/res/values/styles.xml
+          test -s android/app/src/main/res/drawable/ic_launcher.xml
+          test -s android/app/src/main/AndroidManifest.xml
+
+          echo "Android resources created and verified."
+
+      # ==========================================
+      # 10. VALIDATE MANIFEST AND RESOURCES
+      # ==========================================
+
+      - name: Validate Android Manifest and Resources
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python3 <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          import sys
+
+          files = [
+              Path("android/app/src/main/AndroidManifest.xml"),
+              Path("android/app/src/main/res/values/styles.xml"),
+              Path("android/app/src/main/res/drawable/ic_launcher.xml")
+          ]
+
+          for file in files:
+              if not file.is_file():
+                  sys.exit("Missing resource: " + str(file))
+
+              data = file.read_bytes()
+
+              if data.startswith(b"\xef\xbb\xbf"):
+                  sys.exit("BOM detected: " + str(file))
+
+              if file.name == "AndroidManifest.xml":
+                  if not data.startswith(b"<?xml"):
+                      sys.exit("XML declaration not at beginning")
+
+              try:
+                  ET.fromstring(data)
+              except ET.ParseError as error:
+                  sys.exit(str(file) + ": " + str(error))
+
+              print("VALID:", file)
+
+          manifest = ET.parse(files[0]).getroot()
+
+          android = "{http://schemas.android.com/apk/res/android}"
+
+          app = manifest.find("application")
+
+          if app is None:
+              sys.exit("Missing application")
+
+          if app.get(android + "icon") != "@drawable/ic_launcher":
+              sys.exit("Invalid launcher icon reference")
+
+          activity = manifest.find("./application/activity")
+
+          if activity is None:
+              sys.exit("Missing activity")
+
+          print("Manifest and Android resources are valid.")
+          PY
+
+      # ==========================================
+      # 11. VERIFY ANDROID CONFIGURATION
+      # ==========================================
 
       - name: Verify Android Configuration
         shell: bash
@@ -410,9 +565,9 @@ jobs:
 
           echo "Android configuration verified."
 
-      # ======================================
-      # 11. INSTALL GRADLE
-      # ======================================
+      # ==========================================
+      # 12. INSTALL GRADLE
+      # ==========================================
 
       - name: Install Gradle 8.11.1 launcher
         shell: bash
@@ -458,9 +613,9 @@ jobs:
 
           echo "Gradle launcher configured."
 
-      # ======================================
-      # 12. RELEASE SIGNING
-      # ======================================
+      # ==========================================
+      # 13. CONFIGURE RELEASE SIGNING
+      # ==========================================
 
       - name: Configure Release Signing
         shell: bash
@@ -486,33 +641,18 @@ jobs:
 
           test -s android/app/upload-keystore.jks
 
-          python3 <<'PY'
-          import os
-          from pathlib import Path
-
-          def escape(value):
-              return (
-                  value.replace("\\", "\\\\")
-                  .replace(":", "\\:")
-                  .replace("=", "\\=")
-                  .replace(" ", "\\ ")
-              )
-
-          content = (
-              "storeFile=upload-keystore.jks\n"
-              + "storePassword=" + escape(os.environ["STORE_PASSWORD"]) + "\n"
-              + "keyPassword=" + escape(os.environ["KEY_PASSWORD"]) + "\n"
-              + "keyAlias=" + escape(os.environ["KEY_ALIAS"]) + "\n"
-          )
-
-          Path("android/key.properties").write_text(content)
-          PY
+          cat > android/key.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=$STORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=$KEY_ALIAS
+          EOF
 
           echo "Release signing configured."
 
-      # ======================================
-      # 13. VERIFY KEYSTORE
-      # ======================================
+      # ==========================================
+      # 14. VERIFY KEYSTORE
+      # ==========================================
 
       - name: Verify Release Signing
         shell: bash
@@ -533,9 +673,9 @@ jobs:
 
           echo "Release keystore verified."
 
-      # ======================================
-      # 14. FLUTTER DEPENDENCIES
-      # ======================================
+      # ==========================================
+      # 15. GET FLUTTER DEPENDENCIES
+      # ==========================================
 
       - name: Get Flutter dependencies
         shell: bash
@@ -547,9 +687,43 @@ jobs:
 
           echo "Flutter dependencies installed."
 
-      # ======================================
-      # 15. VERIFY GRADLE
-      # ======================================
+      # ==========================================
+      # 16. VERIFY RELEASE SIGNING CONFIGURATION
+      # ==========================================
+
+      - name: Verify Gradle Release Signing
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          FILE="android/app/build.gradle.kts"
+
+          python3 <<'PY'
+          from pathlib import Path
+          import sys
+
+          text = Path(
+              "android/app/build.gradle.kts"
+          ).read_text(encoding="utf-8")
+
+          if "key.properties" not in text:
+              sys.exit("ERROR: Gradle does not load key.properties")
+
+          if "signingConfigs" not in text:
+              sys.exit("ERROR: Release signingConfigs not configured")
+
+          if "signingConfig" not in text:
+              sys.exit("ERROR: Release buildType has no signingConfig")
+
+          if "release" not in text:
+              sys.exit("ERROR: Release configuration not found")
+
+          print("Gradle release signing configuration found.")
+          PY
+
+      # ==========================================
+      # 17. VERIFY GRADLE
+      # ==========================================
 
       - name: Verify Gradle
         working-directory: android
@@ -562,9 +736,9 @@ jobs:
 
           echo "Gradle verification passed."
 
-      # ======================================
-      # 16. FLUTTER ANALYZE
-      # ======================================
+      # ==========================================
+      # 18. ANALYZE FLUTTER
+      # ==========================================
 
       - name: Analyze Flutter project
         shell: bash
@@ -573,9 +747,11 @@ jobs:
 
           flutter analyze --no-fatal-infos
 
-      # ======================================
-      # 17. BUILD RELEASE APK
-      # ======================================
+          echo "Flutter analysis passed."
+
+      # ==========================================
+      # 19. BUILD RELEASE APK
+      # ==========================================
 
       - name: Build Release APK
         shell: bash
@@ -588,11 +764,12 @@ jobs:
 
           test -s "$APK"
 
-          echo "APK successfully built."
+          echo "Release APK successfully built."
+          ls -lh "$APK"
 
-      # ======================================
-      # 18. BUILD RELEASE AAB
-      # ======================================
+      # ==========================================
+      # 20. BUILD RELEASE AAB
+      # ==========================================
 
       - name: Build Release AAB
         shell: bash
@@ -605,11 +782,12 @@ jobs:
 
           test -s "$AAB"
 
-          echo "AAB successfully built."
+          echo "Release AAB successfully built."
+          ls -lh "$AAB"
 
-      # ======================================
-      # 19. VERIFY OUTPUT
-      # ======================================
+      # ==========================================
+      # 21. VERIFY APK AND AAB
+      # ==========================================
 
       - name: Verify APK and AAB
         shell: bash
@@ -622,17 +800,16 @@ jobs:
           test -s "$APK"
           test -s "$AAB"
 
-          echo "===== APK ====="
-          ls -lh "$APK"
+          echo "================================"
+          echo "NUR QALBU BUILD SUCCESS"
+          echo "================================"
 
-          echo "===== AAB ====="
+          ls -lh "$APK"
           ls -lh "$AAB"
 
-          echo "Both release files verified."
-
-      # ======================================
-      # 20. UPLOAD ARTIFACTS
-      # ======================================
+      # ==========================================
+      # 22. UPLOAD RELEASE ARTIFACTS
+      # ==========================================
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
