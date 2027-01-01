@@ -96,6 +96,7 @@ jobs:
             "android/app/src/main/AndroidManifest.xml"
             "android/app/build.gradle.kts"
             "android/build.gradle.kts"
+            "android/gradle.properties"
           )
 
           for FILE in "${REQUIRED_FILES[@]}"; do
@@ -349,7 +350,7 @@ jobs:
           PY
 
       # ==========================================
-      # PROTECT GRADLE CONFIGURATION
+      # VALIDATE CORE LIBRARY DESUGARING
       # ==========================================
 
       - name: Validate Core Library Desugaring
@@ -362,38 +363,75 @@ jobs:
 
           echo "Checking Core Library Desugaring..."
 
-          if [[ ! -s "$GRADLE_FILE" ]]; then
-            echo "::error::build.gradle.kts tidak ditemukan."
-            exit 1
-          fi
-
           if ! grep -Fq \
             'isCoreLibraryDesugaringEnabled = true' \
             "$GRADLE_FILE"; then
-
-            echo "::error::Core Library Desugaring belum diaktifkan."
+            echo "::error::Core Library Desugaring not enabled."
             exit 1
           fi
 
           if ! grep -Fq \
             'coreLibraryDesugaring(' \
             "$GRADLE_FILE"; then
-
-            echo "::error::Dependency desugaring tidak ditemukan."
+            echo "::error::Desugaring dependency missing."
             exit 1
           fi
 
           if ! grep -Fq \
             'com.android.tools:desugar_jdk_libs:2.1.4' \
             "$GRADLE_FILE"; then
-
-            echo "::error::Versi desugar_jdk_libs tidak sesuai."
+            echo "::error::Desugaring version mismatch."
             exit 1
           fi
 
           echo "Core Library Desugaring configuration OK."
 
-          echo "Gradle configuration will not be automatically modified."
+      # ==========================================
+      # VALIDATE JAVA AND KOTLIN JVM TARGET
+      # ==========================================
+
+      - name: Validate Java and Kotlin JVM Target
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          GRADLE_FILE="android/app/build.gradle.kts"
+
+          echo "Checking Java and Kotlin JVM targets..."
+
+          grep -Fq \
+            'sourceCompatibility = JavaVersion.VERSION_17' \
+            "$GRADLE_FILE" || {
+              echo "::error::Java source target must be JVM 17."
+              exit 1
+            }
+
+          grep -Fq \
+            'targetCompatibility = JavaVersion.VERSION_17' \
+            "$GRADLE_FILE" || {
+              echo "::error::Java target must be JVM 17."
+              exit 1
+            }
+
+          grep -Eq \
+            'jvmTarget\.set\([[:space:]]*JvmTarget\.JVM_17' \
+            "$GRADLE_FILE" || {
+              echo "::error::Kotlin JVM target must be JVM 17."
+              exit 1
+            }
+
+          if grep -Eq \
+            'JvmTarget\.JVM_21|JavaVersion\.VERSION_21|jvmToolchain\(21\)' \
+            "$GRADLE_FILE"; then
+            echo "::error::Unexpected JVM 21 target found."
+            exit 1
+          fi
+
+          echo "Java source target: 17"
+          echo "Java bytecode target: 17"
+          echo "Kotlin bytecode target: 17"
+          echo "JVM compatibility validation successful."
 
       # ==========================================
       # FLUTTER DEPENDENCIES
@@ -432,12 +470,11 @@ jobs:
           if ! grep -Fq \
             'com.android.tools:desugar_jdk_libs:2.1.4' \
             "$OUTPUT_FILE"; then
-
-            echo "::error::Gradle did not resolve desugar_jdk_libs:2.1.4."
+            echo "::error::Desugaring dependency not resolved."
             exit 1
           fi
 
-          echo "Core Library Desugaring dependency successfully resolved."
+          echo "Desugaring dependency successfully resolved."
 
       # ==========================================
       # DART FORMATTING
@@ -549,7 +586,6 @@ jobs:
           set -Eeuo pipefail
 
           APK="build/app/outputs/flutter-apk/app-release.apk"
-
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
           if [[ ! -s "$APK" ]]; then
@@ -596,7 +632,10 @@ jobs:
           {
             echo "## Nur Qalbu Build Successful"
             echo ""
-            echo "- Java 21 configured."
+            echo "- JDK 21 configured for Gradle."
+            echo "- Java compilation target JVM 17."
+            echo "- Kotlin compilation target JVM 17."
+            echo "- Java and Kotlin JVM compatibility verified."
             echo "- Flutter dependencies installed."
             echo "- Core Library Desugaring verified."
             echo "- Gradle dependency resolved."
