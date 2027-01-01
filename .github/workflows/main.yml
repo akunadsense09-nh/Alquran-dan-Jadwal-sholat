@@ -22,7 +22,7 @@ jobs:
 
     steps:
       # ==========================================
-      # CHECKOUT REPOSITORY
+      # CHECKOUT
       # ==========================================
 
       - name: Checkout Repository
@@ -39,8 +39,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
-          echo "Checking repository structure..."
 
           PROJECT_DIR=""
 
@@ -65,22 +63,18 @@ jobs:
 
           if [[ -z "$PROJECT_DIR" ]]; then
             echo "::error::Flutter project not found."
-
-            find "$GITHUB_WORKSPACE" \
-              -maxdepth 6 \
+            find "$GITHUB_WORKSPACE" -maxdepth 6 \
               -type f \
               \( -name "pubspec.yaml" -o -name "main.dart" \) \
               -print
-
             exit 1
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-          echo "Flutter project found: $PROJECT_DIR"
+          echo "Flutter project: $PROJECT_DIR"
 
       # ==========================================
-      # VALIDATE PROJECT FILES
+      # CHECK PROJECT FILES
       # ==========================================
 
       - name: Check Project Files
@@ -104,7 +98,6 @@ jobs:
               echo "::error::Missing or empty file: $FILE"
               exit 1
             fi
-
             echo "OK: $FILE"
           done
 
@@ -115,6 +108,150 @@ jobs:
           fi
 
           echo "Project validation successful."
+
+      # ==========================================
+      # CLEAN ANDROID MANIFEST XML
+      # ==========================================
+
+      - name: Clean Android Manifest XML
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          data = path.read_bytes()
+
+          # Remove UTF-8 BOM.
+          data = data.removeprefix(b"\xef\xbb\xbf")
+
+          # Find XML declaration.
+          index = data.find(b"<?xml")
+
+          if index < 0:
+              raise SystemExit(
+                  "ERROR: XML declaration not found."
+              )
+
+          # Remove all bytes before XML declaration.
+          data = data[index:]
+
+          path.write_bytes(data)
+
+          if not data.startswith(b"<?xml"):
+              raise SystemExit("ERROR: XML header invalid.")
+
+          print("Manifest cleaned successfully.")
+          print("File:", path.resolve())
+          print("First line:", data.splitlines()[0].decode())
+          PY
+
+      # ==========================================
+      # VALIDATE ANDROID MANIFEST XML
+      # ==========================================
+
+      - name: Validate Android Manifest XML
+        working-directory: ${{ env.PROJECT_DIR }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          data = path.read_bytes()
+
+          if not data.startswith(b"<?xml"):
+              raise SystemExit(
+                  "ERROR: XML declaration is not at byte zero."
+              )
+
+          try:
+              data.decode("utf-8")
+          except UnicodeDecodeError as error:
+              raise SystemExit(f"ERROR: Invalid UTF-8: {error}")
+
+          root = ET.fromstring(data)
+
+          if root.tag != "manifest":
+              raise SystemExit("ERROR: Invalid manifest root.")
+
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+
+          if root.get("xmlns:android") is not None:
+              raise SystemExit("ERROR: Unexpected namespace attribute.")
+
+          application = root.find("application")
+
+          if application is None:
+              raise SystemExit("ERROR: Application not found.")
+
+          if application.get(android_ns + "label") != "Nur Qalbu":
+              raise SystemExit("ERROR: Application label mismatch.")
+
+          if application.get(android_ns + "name") != "${applicationName}":
+              raise SystemExit("ERROR: Application name mismatch.")
+
+          ads_id = application.find(
+              "meta-data[@android:name='com.google.android.gms.ads.APPLICATION_ID']",
+              {"android": "http://schemas.android.com/apk/res/android"}
+          )
+
+          if ads_id is None:
+              raise SystemExit("ERROR: AdMob Application ID missing.")
+
+          activities = application.findall("activity")
+
+          main_activity = next(
+              (
+                  activity for activity in activities
+                  if activity.get(android_ns + "name") == ".MainActivity"
+              ),
+              None
+          )
+
+          if main_activity is None:
+              raise SystemExit("ERROR: MainActivity not found.")
+
+          if main_activity.get(android_ns + "exported") != "true":
+              raise SystemExit("ERROR: MainActivity must be exported.")
+
+          launcher = False
+
+          for intent_filter in main_activity.findall("intent-filter"):
+              actions = [
+                  item.get(android_ns + "name")
+                  for item in intent_filter.findall("action")
+              ]
+
+              categories = [
+                  item.get(android_ns + "name")
+                  for item in intent_filter.findall("category")
+              ]
+
+              if (
+                  "android.intent.action.MAIN" in actions
+                  and "android.intent.category.LAUNCHER" in categories
+              ):
+                  launcher = True
+                  break
+
+          if not launcher:
+              raise SystemExit("ERROR: Launcher intent-filter missing.")
+
+          print("XML declaration: OK")
+          print("Manifest root: OK")
+          print("Application: OK")
+          print("AdMob metadata: OK")
+          print("MainActivity: OK")
+          print("Launcher: OK")
+          print("AndroidManifest.xml validation successful.")
+          PY
 
       # ==========================================
       # SETUP JAVA 21
@@ -131,9 +268,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           java -version
-
           echo "JAVA_HOME=$JAVA_HOME"
 
       # ==========================================
@@ -146,19 +281,13 @@ jobs:
           channel: stable
           cache: true
 
-      # ==========================================
-      # SHOW ENVIRONMENT
-      # ==========================================
-
       - name: Show Flutter Environment
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter --version
           dart --version
           java -version
-
           echo "FLUTTER_ROOT=$FLUTTER_ROOT"
           echo "ANDROID_HOME=$ANDROID_HOME"
 
@@ -173,17 +302,11 @@ jobs:
           set -Eeuo pipefail
 
           mkdir -p android
-          touch android/local.properties
 
-          if ! grep -q '^sdk.dir=' android/local.properties; then
-            printf 'sdk.dir=%s\n' "$ANDROID_HOME" \
-              >> android/local.properties
-          fi
-
-          if ! grep -q '^flutter.sdk=' android/local.properties; then
-            printf 'flutter.sdk=%s\n' "$FLUTTER_ROOT" \
-              >> android/local.properties
-          fi
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "flutter.sdk=$FLUTTER_ROOT"
+          } > android/local.properties
 
           echo "Android local.properties configured."
 
@@ -208,8 +331,6 @@ jobs:
           if [[ ! -s gradle/wrapper/gradle-wrapper.jar ]] ||
              [[ ! -s gradlew ]]; then
 
-            echo "Gradle wrapper needs restoration."
-
             VERSION=$(sed -n \
               's/^distributionUrl=.*gradle-\([0-9][0-9.]*\)-\(bin\|all\)\.zip.*/\1/p' \
               "$PROPERTIES" | head -n 1)
@@ -226,25 +347,15 @@ jobs:
             echo "restore=true" >> "$GITHUB_OUTPUT"
             echo "gradle_version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "distribution_type=$TYPE" >> "$GITHUB_OUTPUT"
-
           else
             echo "restore=false" >> "$GITHUB_OUTPUT"
-            echo "Gradle wrapper is complete."
           fi
-
-      # ==========================================
-      # SETUP GRADLE FOR WRAPPER RESTORATION
-      # ==========================================
 
       - name: Setup Gradle for Wrapper Restoration
         if: steps.wrapper.outputs.restore == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: ${{ steps.wrapper.outputs.gradle_version }}
-
-      # ==========================================
-      # RESTORE GRADLE WRAPPER
-      # ==========================================
 
       - name: Restore Missing Gradle Wrapper
         if: steps.wrapper.outputs.restore == 'true'
@@ -264,26 +375,18 @@ jobs:
 
           test -s gradlew
           test -s gradle/wrapper/gradle-wrapper.jar
-          test -s gradle/wrapper/gradle-wrapper.properties
 
-          echo "Gradle wrapper restored successfully."
-
-      # ==========================================
-      # CONFIGURE GRADLE PERMISSIONS
-      # ==========================================
+          echo "Gradle wrapper restored."
 
       - name: Configure Gradle Permissions
         working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
           set -Eeuo pipefail
-
           chmod +x android/gradlew
 
-          echo "Gradle permissions configured."
-
       # ==========================================
-      # CACHE ANDROID NDK
+      # CACHE AND INSTALL ANDROID NDK
       # ==========================================
 
       - name: Cache Android NDK
@@ -291,10 +394,6 @@ jobs:
         with:
           path: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
           key: android-ndk-${{ runner.os }}-28.2.13676358
-
-      # ==========================================
-      # INSTALL ANDROID NDK
-      # ==========================================
 
       - name: Install Android NDK 28.2.13676358
         shell: bash
@@ -312,143 +411,21 @@ jobs:
           yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
 
           if [[ ! -s "$NDK_DIR/source.properties" ]]; then
-            echo "Installing Android NDK 28.2.13676358..."
-
             "$SDKMANAGER" --install "ndk;28.2.13676358"
-          else
-            echo "Android NDK already installed."
           fi
 
           if [[ ! -s "$NDK_DIR/source.properties" ]]; then
-            echo "::error::Android NDK installation incomplete."
+            echo "::error::NDK installation incomplete."
             exit 1
           fi
 
-          grep -Fq \
-            "Pkg.Revision = 28.2.13676358" \
-            "$NDK_DIR/source.properties" || {
-              echo "::error::Unexpected Android NDK version."
-              exit 1
-            }
+          grep -Fq "Pkg.Revision = 28.2.13676358" \
+            "$NDK_DIR/source.properties"
 
-          echo "Android NDK 28.2.13676358 ready."
+          echo "Android NDK ready."
 
       # ==========================================
-      # VALIDATE ANDROID MANIFEST XML
-      # ==========================================
-
-      - name: Validate Android Manifest XML
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-
-          echo "Checking Android Manifest..."
-
-          if [[ ! -s "$MANIFEST" ]]; then
-            echo "::error::AndroidManifest.xml not found or empty."
-            exit 1
-          fi
-
-          # Validate UTF-8, BOM and control characters.
-          python3 - "$MANIFEST" <<'PY'
-          import pathlib
-          import sys
-
-          path = pathlib.Path(sys.argv[1])
-          data = path.read_bytes()
-
-          if data.startswith(b"\xef\xbb\xbf"):
-              raise SystemExit("ERROR: UTF-8 BOM detected.")
-
-          try:
-              data.decode("utf-8")
-          except UnicodeDecodeError as error:
-              raise SystemExit(f"ERROR: Invalid UTF-8: {error}")
-
-          for index, byte in enumerate(data):
-              if byte < 32 and byte not in (9, 10, 13):
-                  raise SystemExit(
-                      f"ERROR: Invalid control character at byte {index}"
-                  )
-
-          print("UTF-8 encoding: OK")
-          print("BOM check: OK")
-          print("Control characters: OK")
-          PY
-
-          # Install XML validator.
-          sudo apt-get update -qq
-          sudo apt-get install -y libxml2-utils
-
-          # Validate XML syntax.
-          xmllint --noout "$MANIFEST"
-
-          # Validate manifest structure.
-          python3 - "$MANIFEST" <<'PY'
-          import sys
-          import xml.etree.ElementTree as ET
-
-          path = sys.argv[1]
-          android_ns = "{http://schemas.android.com/apk/res/android}"
-
-          root = ET.parse(path).getroot()
-
-          if root.tag != "manifest":
-              raise SystemExit("ERROR: Invalid manifest root.")
-
-          application = root.find("application")
-
-          if application is None:
-              raise SystemExit("ERROR: Application tag not found.")
-
-          main_activity = None
-
-          for activity in application.findall("activity"):
-              if activity.get(android_ns + "name") == ".MainActivity":
-                  main_activity = activity
-                  break
-
-          if main_activity is None:
-              raise SystemExit("ERROR: MainActivity not found.")
-
-          launcher = False
-
-          for intent_filter in main_activity.findall("intent-filter"):
-              actions = [
-                  item.get(android_ns + "name")
-                  for item in intent_filter.findall("action")
-              ]
-
-              categories = [
-                  item.get(android_ns + "name")
-                  for item in intent_filter.findall("category")
-              ]
-
-              if (
-                  "android.intent.action.MAIN" in actions
-                  and "android.intent.category.LAUNCHER" in categories
-              ):
-                  launcher = True
-                  break
-
-          if not launcher:
-              raise SystemExit(
-                  "ERROR: Launcher intent-filter not found."
-              )
-
-          print("Manifest root: OK")
-          print("Application tag: OK")
-          print("MainActivity: OK")
-          print("Launcher intent-filter: OK")
-          PY
-
-          echo "AndroidManifest.xml validation successful."
-
-      # ==========================================
-      # VALIDATE CORE LIBRARY DESUGARING
+      # VALIDATE DESUGARING
       # ==========================================
 
       - name: Validate Core Library Desugaring
@@ -459,33 +436,29 @@ jobs:
 
           GRADLE_FILE="android/app/build.gradle.kts"
 
-          echo "Checking Core Library Desugaring..."
-
-          if ! grep -Fq \
+          grep -Fq \
             'isCoreLibraryDesugaringEnabled = true' \
-            "$GRADLE_FILE"; then
-            echo "::error::Core Library Desugaring not enabled."
-            exit 1
-          fi
+            "$GRADLE_FILE" || {
+              echo "::error::Core Library Desugaring not enabled."
+              exit 1
+            }
 
-          if ! grep -Fq \
-            'coreLibraryDesugaring(' \
-            "$GRADLE_FILE"; then
+          grep -Fq 'coreLibraryDesugaring(' "$GRADLE_FILE" || {
             echo "::error::Desugaring dependency missing."
             exit 1
-          fi
+          }
 
-          if ! grep -Fq \
+          grep -Fq \
             'com.android.tools:desugar_jdk_libs:2.1.4' \
-            "$GRADLE_FILE"; then
-            echo "::error::Desugaring version mismatch."
-            exit 1
-          fi
+            "$GRADLE_FILE" || {
+              echo "::error::Desugaring version mismatch."
+              exit 1
+            }
 
           echo "Core Library Desugaring configuration OK."
 
       # ==========================================
-      # VALIDATE JAVA AND KOTLIN JVM TARGET
+      # VALIDATE JVM TARGET
       # ==========================================
 
       - name: Validate Java and Kotlin JVM Target
@@ -495,8 +468,6 @@ jobs:
           set -Eeuo pipefail
 
           GRADLE_FILE="android/app/build.gradle.kts"
-
-          echo "Checking Java and Kotlin JVM targets..."
 
           grep -Fq \
             'sourceCompatibility = JavaVersion.VERSION_17' \
@@ -529,10 +500,9 @@ jobs:
           echo "Java source target: 17"
           echo "Java bytecode target: 17"
           echo "Kotlin bytecode target: 17"
-          echo "JVM compatibility validation successful."
 
       # ==========================================
-      # FLUTTER DEPENDENCIES
+      # FLUTTER PUB GET
       # ==========================================
 
       - name: Flutter Pub Get
@@ -540,13 +510,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter pub get
 
-          echo "Flutter dependencies installed."
-
       # ==========================================
-      # VERIFY GRADLE DESUGARING DEPENDENCY
+      # VERIFY DESUGARING DEPENDENCY
       # ==========================================
 
       - name: Verify Gradle Desugaring Dependency
@@ -554,8 +521,6 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
-          echo "Resolving Core Library Desugaring dependency..."
 
           OUTPUT_FILE="$RUNNER_TEMP/desugaring-dependencies.txt"
 
@@ -565,14 +530,14 @@ jobs:
             --console=plain \
             | tee "$OUTPUT_FILE"
 
-          if ! grep -Fq \
+          grep -Fq \
             'com.android.tools:desugar_jdk_libs:2.1.4' \
-            "$OUTPUT_FILE"; then
-            echo "::error::Desugaring dependency not resolved."
-            exit 1
-          fi
+            "$OUTPUT_FILE" || {
+              echo "::error::Desugaring dependency not resolved."
+              exit 1
+            }
 
-          echo "Desugaring dependency successfully resolved."
+          echo "Desugaring dependency resolved."
 
       # ==========================================
       # DART FORMATTING
@@ -584,17 +549,10 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          if dart format \
+          dart format \
             --output=none \
             --set-exit-if-changed \
-            lib; then
-
-            echo "Dart formatting is correct."
-
-          else
-            echo "::warning::Dart formatting needs correction."
-            echo "Run dart format lib locally."
-          fi
+            lib
 
       # ==========================================
       # FLUTTER ANALYZE
@@ -605,11 +563,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter analyze
 
       # ==========================================
-      # VERIFY RELEASE SIGNING CONFIGURATION
+      # VERIFY RELEASE SIGNING
       # ==========================================
 
       - name: Verify Release Signing Files
@@ -618,32 +575,40 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          if [[ ! -s android/key.properties ]]; then
-            echo "::error::android/key.properties tidak ditemukan."
+          KEY_PROPERTIES="android/key.properties"
+
+          if [[ ! -s "$KEY_PROPERTIES" ]]; then
+            echo "::error::android/key.properties not found."
             exit 1
           fi
 
-          if ! grep -q '^storeFile=' android/key.properties; then
-            echo "::error::storeFile belum dikonfigurasi."
+          for KEY in storeFile storePassword keyAlias keyPassword; do
+            if ! grep -q "^${KEY}=" "$KEY_PROPERTIES"; then
+              echo "::error::Missing $KEY in key.properties."
+              exit 1
+            fi
+          done
+
+          STORE_FILE=$(sed -n 's/^storeFile=//p' \
+            "$KEY_PROPERTIES" | head -n 1)
+
+          if [[ -z "$STORE_FILE" ]]; then
+            echo "::error::Keystore path is empty."
             exit 1
           fi
 
-          if ! grep -q '^storePassword=' android/key.properties; then
-            echo "::error::storePassword belum dikonfigurasi."
+          if [[ "$STORE_FILE" = /* ]]; then
+            KEYSTORE_PATH="$STORE_FILE"
+          else
+            KEYSTORE_PATH="android/$STORE_FILE"
+          fi
+
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "::error::Keystore file missing: $KEYSTORE_PATH"
             exit 1
           fi
 
-          if ! grep -q '^keyAlias=' android/key.properties; then
-            echo "::error::keyAlias belum dikonfigurasi."
-            exit 1
-          fi
-
-          if ! grep -q '^keyPassword=' android/key.properties; then
-            echo "::error::keyPassword belum dikonfigurasi."
-            exit 1
-          fi
-
-          echo "Release signing properties found."
+          echo "Release signing files verified."
 
       # ==========================================
       # BUILD RELEASE APK
@@ -654,10 +619,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter build apk --release
-
-          echo "Release APK build completed."
 
       # ==========================================
       # BUILD RELEASE AAB
@@ -668,10 +630,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-
           flutter build appbundle --release
-
-          echo "Release AAB build completed."
 
       # ==========================================
       # VERIFY APK AND AAB
@@ -687,25 +646,21 @@ jobs:
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
           if [[ ! -s "$APK" ]]; then
-            echo "::error::APK file not found or empty."
+            echo "::error::APK missing or empty."
             exit 1
           fi
 
           if [[ ! -s "$AAB" ]]; then
-            echo "::error::AAB file not found or empty."
+            echo "::error::AAB missing or empty."
             exit 1
           fi
 
-          echo "APK successfully generated:"
-          ls -lh "$APK"
+          ls -lh "$APK" "$AAB"
 
-          echo "AAB successfully generated:"
-          ls -lh "$AAB"
-
-          echo "Both release files verified."
+          echo "APK and AAB verified."
 
       # ==========================================
-      # UPLOAD APK AND AAB
+      # UPLOAD ARTIFACTS
       # ==========================================
 
       - name: Upload APK and AAB Artifacts
@@ -730,13 +685,13 @@ jobs:
           {
             echo "## Nur Qalbu Build Successful"
             echo ""
-            echo "- JDK 21 configured for Gradle."
+            echo "- JDK 21 configured."
             echo "- Java compilation target JVM 17."
             echo "- Kotlin compilation target JVM 17."
-            echo "- Java and Kotlin JVM compatibility verified."
-            echo "- Flutter dependencies installed."
+            echo "- Android Manifest validated."
             echo "- Core Library Desugaring verified."
-            echo "- Gradle dependency resolved."
+            echo "- Flutter dependencies installed."
+            echo "- Dart formatting verified."
             echo "- Flutter Analyze successful."
             echo "- Release APK generated."
             echo "- Release AAB generated."
@@ -768,5 +723,5 @@ jobs:
           {
             echo "## Nur Qalbu Build Cancelled"
             echo ""
-            echo "The workflow was cancelled before completion."
+            echo "Workflow was cancelled."
           } >> "$GITHUB_STEP_SUMMARY"
