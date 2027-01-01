@@ -1,4 +1,3 @@
-
 name: alquran_jadwal_sholat
 description: "Nur Qalbu - Aplikasi Al-Quran Digital Offline, Murottal, Jadwal Sholat, dan Kalender Hijriyah."
 publish_to: 'none'
@@ -51,3 +50,7 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+
+  # Database Al-Qur'an offline
+  assets:
+    - assets/data/quran_id.json
