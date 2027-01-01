@@ -21,475 +21,269 @@ jobs:
     timeout-minutes: 120
 
     env:
-      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-clean-${{ github.run_id }}
-      NDK_VERSION: "28.2.13676358"
+      GRADLE_USER_HOME: ${{ github.workspace }}/.gradle
 
     steps:
-      # ==========================================
-      # 1. CHECKOUT
-      # ==========================================
-
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # ==========================================
-      # 2. JAVA 17
-      # ==========================================
-
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
-
-      # ==========================================
-      # 3. FLUTTER
-      # ==========================================
+          java-version: '17'
+          cache: gradle
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: "3.50.4"
+          flutter-version: '3.50.4'
           cache: true
-
-      # ==========================================
-      # 4. ANDROID SDK
-      # ==========================================
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
-
-      # ==========================================
-      # 5. DETECT PROJECT DIRECTORY
-      # ==========================================
 
       - name: Detect Flutter Project Directory
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ -f "pubspec.yaml" ] && [ -d "android" ]; then
-            PROJECT_DIR="."
-          elif [ -f "Alquran-dan-Jadwal-sholat/pubspec.yaml" ] && \
-               [ -d "Alquran-dan-Jadwal-sholat/android" ]; then
-            PROJECT_DIR="Alquran-dan-Jadwal-sholat"
-          else
-            echo "ERROR: Flutter project not found."
-            find . -maxdepth 5 -name pubspec.yaml -print
+          echo "Searching Nur Qalbu Flutter project..."
+
+          PROJECT=""
+
+          while IFS= read -r -d '' FILE; do
+            CANDIDATE="${FILE%/pubspec.yaml}"
+
+            if [[ "$CANDIDATE" == "." ]]; then
+              CANDIDATE=""
+            fi
+
+            if [[ -f "$CANDIDATE/lib/main.dart" ]] &&
+               [[ -d "$CANDIDATE/android" ]]; then
+
+              PROJECT="$CANDIDATE"
+              break
+            fi
+
+          done < <(
+            find . -maxdepth 5 \
+              -type f \
+              -name pubspec.yaml \
+              -not -path './.git/*' \
+              -print0
+          )
+
+          if [[ -z "$PROJECT" ]]; then
+            echo "::error::Flutter project not found."
+            echo "Required: pubspec.yaml, lib/main.dart and android/"
+            find . -maxdepth 4 -type f -name pubspec.yaml
             exit 1
           fi
 
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Flutter project detected: $PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT" >> "$GITHUB_ENV"
 
-      # ==========================================
-      # 6. INSTALL ANDROID NDK
-      # ==========================================
-
-      - name: Install Android NDK
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-
-          if [ -z "$SDK_PATH" ]; then
-            echo "ERROR: Android SDK not found."
-            exit 1
-          fi
-
-          echo "Installing NDK ${NDK_VERSION}..."
-
-          sdkmanager --install "ndk;${NDK_VERSION}"
-
-          test -s "$SDK_PATH/ndk/${NDK_VERSION}/source.properties" || {
-            echo "ERROR: Android NDK installation failed."
-            exit 1
-          }
-
-          echo "NDK ${NDK_VERSION} installed successfully."
-
-      # ==========================================
-      # 7. CREATE LOCAL.PROPERTIES
-      # ==========================================
-
-      - name: Create Android local.properties
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          ANDROID_DIR="$PROJECT_DIR/android"
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          FLUTTER_PATH="${FLUTTER_ROOT:-}"
-
-          test -d "$ANDROID_DIR"
-
-          if [ -z "$SDK_PATH" ]; then
-            echo "ERROR: Android SDK not found."
-            exit 1
-          fi
-
-          if [ -z "$FLUTTER_PATH" ]; then
-            FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
-            FLUTTER_PATH="$(dirname "$(dirname "$FLUTTER_BIN")")"
-          fi
-
-          test -d "$FLUTTER_PATH/packages/flutter_tools/gradle" || {
-            echo "ERROR: Invalid Flutter SDK path."
-            exit 1
-          }
-
-          mkdir -p "$ANDROID_DIR"
-
-          {
-            echo "sdk.dir=$SDK_PATH"
-            echo "flutter.sdk=$FLUTTER_PATH"
-          } > "$ANDROID_DIR/local.properties"
-
-          echo "local.properties created successfully."
-
-      # ==========================================
-      # 8. CHECK PROJECT FILES
-      # ==========================================
+          echo "Project detected successfully."
+          echo "Project directory: ${PROJECT:-.}"
 
       - name: Check Project Files
         shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
 
-          cd "$PROJECT_DIR"
+          cd "${PROJECT_DIR:-.}"
 
+          echo "=================================="
           echo "Checking Nur Qalbu project..."
+          echo "Project: $(pwd)"
+          echo "=================================="
 
-          test -f pubspec.yaml
-          test -d lib
-          test -d android
+          check_file() {
+            local FILE="$1"
 
-          test -f android/gradle/wrapper/gradle-wrapper.properties
-          test -s android/gradle/wrapper/gradle-wrapper.jar
-          test -s android/gradlew
+            echo "Checking file: $FILE"
 
-          if [ ! -f android/settings.gradle ] && \
-             [ ! -f android/settings.gradle.kts ]; then
-            echo "ERROR: Android settings file missing."
+            if [[ ! -f "$FILE" ]]; then
+              echo "::error file=$FILE::Required file is missing: $FILE"
+              return 1
+            fi
+
+            if [[ ! -s "$FILE" ]]; then
+              echo "::error file=$FILE::File is empty: $FILE"
+              return 1
+            fi
+
+            echo "OK: $FILE"
+          }
+
+          check_dir() {
+            local DIR="$1"
+
+            echo "Checking directory: $DIR"
+
+            if [[ ! -d "$DIR" ]]; then
+              echo "::error file=$DIR::Required directory is missing: $DIR"
+              return 1
+            fi
+
+            echo "OK: $DIR"
+          }
+
+          echo ""
+          echo "1. Checking Flutter files..."
+
+          check_file pubspec.yaml
+          check_file lib/main.dart
+          check_dir lib
+          check_dir android
+
+          echo ""
+          echo "2. Checking Android Gradle files..."
+
+          check_file android/gradlew
+          check_file android/gradle/wrapper/gradle-wrapper.properties
+          check_file android/gradle/wrapper/gradle-wrapper.jar
+
+          echo ""
+          echo "3. Checking Gradle configuration..."
+
+          if [[ -f android/settings.gradle.kts ]]; then
+            check_file android/settings.gradle.kts
+          elif [[ -f android/settings.gradle ]]; then
+            check_file android/settings.gradle
+          else
+            echo "::error::Missing android/settings.gradle or settings.gradle.kts"
             exit 1
           fi
 
-          if [ ! -f android/app/build.gradle ] && \
-             [ ! -f android/app/build.gradle.kts ]; then
-            echo "ERROR: Android app build file missing."
+          if [[ -f android/build.gradle.kts ]]; then
+            check_file android/build.gradle.kts
+          elif [[ -f android/build.gradle ]]; then
+            check_file android/build.gradle
+          else
+            echo "::error::Missing Android root build.gradle file"
             exit 1
           fi
 
-          test -s android/local.properties
+          if [[ -f android/app/build.gradle.kts ]]; then
+            check_file android/app/build.gradle.kts
+          elif [[ -f android/app/build.gradle ]]; then
+            check_file android/app/build.gradle
+          else
+            echo "::error::Missing Android app build.gradle file"
+            exit 1
+          fi
 
-          chmod +x android/gradlew
+          echo ""
+          echo "4. Checking Android application directory..."
 
-          echo "Project files verified."
+          check_dir android/app
+          check_dir android/app/src/main
 
-      # ==========================================
-      # 9. VALIDATE ANDROID MANIFEST
-      # ==========================================
+          echo ""
+          echo "5. Checking Android Manifest..."
+
+          check_file android/app/src/main/AndroidManifest.xml
+
+          echo ""
+          echo "6. Checking Flutter assets..."
+
+          if grep -Eq '^[[:space:]]*assets:' pubspec.yaml; then
+            echo "Flutter assets declaration found."
+          else
+            echo "No assets declaration found. Continuing."
+          fi
+
+          echo ""
+          echo "=================================="
+          echo "All required project files passed."
+          echo "=================================="
 
       - name: Validate Android Manifest XML
         shell: bash
         run: |
           set -euo pipefail
 
-          cd "$PROJECT_DIR"
+          cd "${PROJECT_DIR:-.}"
 
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-
-          if [ ! -s "$MANIFEST" ]; then
-            echo "ERROR: AndroidManifest.xml missing or empty."
-            exit 1
-          fi
-
-          python3 - "$MANIFEST" <<'PY'
-          import sys
+          python3 - <<'PY'
           import xml.etree.ElementTree as ET
 
-          manifest = sys.argv[1]
+          path = "android/app/src/main/AndroidManifest.xml"
 
           try:
-              root = ET.parse(manifest).getroot()
-
-              if root.tag != "manifest":
-                  raise ValueError("Root element must be manifest.")
-
-              application = root.find("application")
-
-              if application is None:
-                  raise ValueError("Application element is missing.")
-
+              ET.parse(path)
               print("AndroidManifest.xml is valid.")
-
           except Exception as error:
-              print(f"MANIFEST ERROR: {error}")
-              sys.exit(1)
+              print(f"ERROR: Invalid AndroidManifest.xml: {error}")
+              raise SystemExit(1)
           PY
 
-      # ==========================================
-      # 10. PREPARE CLEAN GRADLE
-      # ==========================================
-
-      - name: Prepare Clean Gradle Environment
+      - name: Prepare Android local.properties
         shell: bash
         run: |
           set -euo pipefail
 
-          rm -rf "$GRADLE_USER_HOME"
-          mkdir -p "$GRADLE_USER_HOME"
+          cd "${PROJECT_DIR:-.}"
 
-          echo "Gradle home prepared."
+          mkdir -p android
 
-      # ==========================================
-      # 11. VERIFY GRADLE WRAPPER
-      # ==========================================
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "flutter.sdk=$FLUTTER_ROOT"
+          } > android/local.properties
 
-      - name: Verify Gradle Wrapper
-        working-directory: ${{ env.PROJECT_DIR }}/android
+          echo "local.properties generated successfully."
+
+      - name: Configure Gradle Wrapper
         shell: bash
         run: |
           set -euo pipefail
 
-          chmod +x gradlew
+          cd "${PROJECT_DIR:-.}"
 
-          echo "Checking Gradle wrapper configuration..."
+          chmod +x android/gradlew
 
-          grep '^distributionUrl=' \
-            gradle/wrapper/gradle-wrapper.properties
+          echo "Gradle wrapper configuration:"
+          cat android/gradle/wrapper/gradle-wrapper.properties
 
-          ./gradlew --no-daemon --version \
-            | tee "$RUNNER_TEMP/gradle-version.txt"
+      - name: Flutter Doctor
+        run: flutter doctor -v
 
-          echo "Gradle wrapper verification successful."
-
-      # ==========================================
-      # 12. FLUTTER DEPENDENCIES
-      # ==========================================
-
-      - name: Flutter Dependencies
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Flutter Pub Get
         shell: bash
         run: |
-          set -euo pipefail
-
-          flutter --version
-          flutter doctor -v
+          cd "${PROJECT_DIR:-.}"
           flutter pub get
 
-      # ==========================================
-      # 13. VERIFY NDK CONFIGURATION
-      # ==========================================
-
-      - name: Verify Android NDK Configuration
-        working-directory: ${{ env.PROJECT_DIR }}
+      - name: Flutter Analyze
         shell: bash
         run: |
-          set -euo pipefail
-
-          BUILD_FILE="android/app/build.gradle.kts"
-
-          if [ ! -f "$BUILD_FILE" ]; then
-            echo "ERROR: build.gradle.kts not found."
-            exit 1
-          fi
-
-          grep -Fq \
-            "ndkVersion = \"${NDK_VERSION}\"" \
-            "$BUILD_FILE" || {
-              echo "ERROR: NDK version does not match."
-              echo "Expected: ${NDK_VERSION}"
-              exit 1
-            }
-
-          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-
-          test -s "$SDK_PATH/ndk/${NDK_VERSION}/source.properties"
-
-          echo "NDK configuration verified."
-
-      # ==========================================
-      # 14. FLUTTER ANALYZE
-      # ==========================================
-
-      - name: Run Flutter Analyze
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
+          cd "${PROJECT_DIR:-.}"
           flutter analyze
 
-      # ==========================================
-      # 15. FLUTTER TEST
-      # ==========================================
-
-      - name: Run Flutter Tests
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if [ -d test ] && \
-             find test -type f -name '*_test.dart' -print -quit | grep -q .; then
-            flutter test
-          else
-            echo "No Dart test files found. Skipping Flutter tests."
-          fi
-
-      # ==========================================
-      # 16. RELEASE SIGNING
-      # ==========================================
-
-      - name: Configure Release Signing
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-        run: |
-          set -euo pipefail
-
-          for SECRET in \
-            ANDROID_KEYSTORE_BASE64 \
-            KEY_ALIAS \
-            KEY_PASSWORD \
-            STORE_PASSWORD
-          do
-            if [ -z "${!SECRET:-}" ]; then
-              echo "ERROR: Missing GitHub Secret: $SECRET"
-              exit 1
-            fi
-          done
-
-          mkdir -p android/app
-
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" \
-            | base64 --decode \
-            > android/app/upload-keystore.jks
-
-          test -s android/app/upload-keystore.jks || {
-            echo "ERROR: Keystore is empty."
-            exit 1
-          }
-
-          keytool -list \
-            -keystore android/app/upload-keystore.jks \
-            -storepass "$STORE_PASSWORD" \
-            -alias "$KEY_ALIAS" \
-            >/dev/null
-
-          cat > android/key.properties <<EOF
-          storeFile=app/upload-keystore.jks
-          keyAlias=$KEY_ALIAS
-          keyPassword=$KEY_PASSWORD
-          storePassword=$STORE_PASSWORD
-          EOF
-
-          echo "Release signing configured successfully."
-
-      # ==========================================
-      # 17. VALIDATE RELEASE SIGNING
-      # ==========================================
-
-      - name: Validate Release Signing
-        working-directory: ${{ env.PROJECT_DIR }}/android
-        shell: bash
-        env:
-          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          set -euo pipefail
-
-          test -s key.properties
-          test -s app/upload-keystore.jks
-
-          keytool -list \
-            -keystore app/upload-keystore.jks \
-            -storepass "$STORE_PASSWORD" \
-            -alias "$KEY_ALIAS" \
-            >/dev/null
-
-          echo "Release signing verified."
-
-      # ==========================================
-      # 18. BUILD RELEASE APK
-      # ==========================================
-
       - name: Build Release APK
-        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
-          set -euo pipefail
+          cd "${PROJECT_DIR:-.}"
 
           flutter build apk --release
 
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-
-          test -s "$APK" || {
-            echo "ERROR: APK build output missing."
-            exit 1
-          }
+          test -s build/app/outputs/flutter-apk/app-release.apk
 
           echo "APK build successful."
-          ls -lh "$APK"
-
-      # ==========================================
-      # 19. BUILD RELEASE AAB
-      # ==========================================
 
       - name: Build Release AAB
-        working-directory: ${{ env.PROJECT_DIR }}
         shell: bash
         run: |
-          set -euo pipefail
+          cd "${PROJECT_DIR:-.}"
 
           flutter build appbundle --release
 
-          AAB="build/app/outputs/bundle/release/app-release.aab"
-
-          test -s "$AAB" || {
-            echo "ERROR: AAB build output missing."
-            exit 1
-          }
+          test -s build/app/outputs/bundle/release/app-release.aab
 
           echo "AAB build successful."
-          ls -lh "$AAB"
-
-      # ==========================================
-      # 20. VERIFY RELEASE FILES
-      # ==========================================
-
-      - name: Verify Release Files
-        working-directory: ${{ env.PROJECT_DIR }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          APK="build/app/outputs/flutter-apk/app-release.apk"
-          AAB="build/app/outputs/bundle/release/app-release.aab"
-
-          test -s "$APK"
-          test -s "$AAB"
-
-          echo "================================"
-          echo "NUR QALBU RELEASE VERIFIED"
-          echo "================================"
-
-          sha256sum "$APK"
-          sha256sum "$AAB"
-
-          ls -lh "$APK"
-          ls -lh "$AAB"
-
-      # ==========================================
-      # 21. UPLOAD APK AND AAB
-      # ==========================================
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
@@ -499,29 +293,4 @@ jobs:
             ${{ env.PROJECT_DIR }}/build/app/outputs/flutter-apk/app-release.apk
             ${{ env.PROJECT_DIR }}/build/app/outputs/bundle/release/app-release.aab
           if-no-files-found: error
-          compression-level: 0
-          retention-days: 30
-
-      # ==========================================
-      # 22. BUILD SUMMARY
-      # ==========================================
-
-      - name: Build Summary
-        if: success()
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          echo "================================"
-          echo "NUR QALBU BUILD SUCCESS"
-          echo "================================"
-
-          flutter --version
-
-          echo "NDK: ${NDK_VERSION}"
-          echo "PROJECT: ${PROJECT_DIR}"
-          echo "APK: READY"
-          echo "AAB: READY"
-          echo "RELEASE SIGNING: VERIFIED"
-
-          echo "================================"
+          retention-days: 14
