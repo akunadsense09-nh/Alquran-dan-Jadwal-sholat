@@ -1,3 +1,4 @@
+
 name: Build Nur Qalbu APK and AAB
 
 on:
@@ -223,7 +224,7 @@ jobs:
               "$WRAPPER_PROPERTIES" | head -n 1)
 
             if [[ -z "$DIST_URL" || -z "$DIST_TYPE" ]]; then
-              echo "::error::Cannot determine Gradle version from wrapper properties."
+              echo "::error::Cannot determine Gradle version."
               exit 1
             fi
 
@@ -236,7 +237,7 @@ jobs:
           fi
 
       # ==========================================
-      # SETUP GRADLE ONLY WHEN WRAPPER IS MISSING
+      # SETUP GRADLE FOR RESTORATION
       # ==========================================
 
       - name: Setup Gradle for Wrapper Restoration
@@ -297,11 +298,44 @@ jobs:
       - name: Cache Android NDK 28.2.13676358
         uses: actions/cache@v4
         with:
-          path: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          path: /usr/local/lib/android/sdk/ndk/28.2.13676358
           key: android-ndk-${{ runner.os }}-28.2.13676358
 
       # ==========================================
-      # VALIDATE ANDROID MANIFEST
+      # INSTALL ANDROID NDK
+      # ==========================================
+
+      - name: Install Android NDK 28.2.13676358
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+
+          if [[ -z "$SDKMANAGER" ]] || [[ ! -x "$SDKMANAGER" ]]; then
+            echo "::error::Android sdkmanager not found."
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+
+          if [[ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]]; then
+            "$SDKMANAGER" --install "ndk;28.2.13676358"
+          fi
+
+          if [[ ! -d "$ANDROID_HOME/ndk/28.2.13676358" ]]; then
+            echo "::error::Android NDK installation failed."
+            exit 1
+          fi
+
+          echo "Android NDK 28.2.13676358 ready."
+
+      # ==========================================
+      # VALIDATE ANDROID MANIFEST XML
       # ==========================================
 
       - name: Validate Android Manifest XML
@@ -310,16 +344,48 @@ jobs:
         run: |
           set -Eeuo pipefail
 
-          python3 - <<'PY'
-          import xml.etree.ElementTree as ET
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
 
-          manifest = "android/app/src/main/AndroidManifest.xml"
+          python3 - "$MANIFEST" <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+
+          if not path.is_file():
+              raise SystemExit("::error::Manifest not found.")
 
           try:
-              ET.parse(manifest)
+              content = path.read_bytes()
+
+              # Remove UTF-8 BOM and leading whitespace.
+              content = content.decode("utf-8-sig")
+              content = content.lstrip(" \t\r\n")
+
+              if not content:
+                  raise ValueError("Manifest is empty.")
+
+              # Save as UTF-8 without BOM.
+              path.write_text(
+                  content,
+                  encoding="utf-8",
+                  newline="\n"
+              )
+
+              root = ET.parse(path).getroot()
+
+              if root.tag != "manifest":
+                  raise ValueError(
+                      "Root element must be manifest."
+                  )
+
               print("AndroidManifest.xml is valid.")
-          except ET.ParseError as error:
-              print(f"::error::Invalid AndroidManifest.xml: {error}")
+
+          except (UnicodeError, ET.ParseError, ValueError) as error:
+              print(
+                  f"::error::Invalid AndroidManifest.xml: {error}"
+              )
               raise SystemExit(1)
           PY
 
@@ -450,8 +516,8 @@ jobs:
             echo "- Java environment configured."
             echo "- Android local.properties configured."
             echo "- Gradle wrapper checked/restored."
-            echo "- Android NDK cache configured."
-            echo "- Android Manifest validated."
+            echo "- Android NDK 28.2.13676358 checked."
+            echo "- Android Manifest cleaned and validated."
             echo "- Flutter dependencies installed."
             echo "- Dart formatting checked (non-blocking)."
             echo "- Flutter Analyze successful."
