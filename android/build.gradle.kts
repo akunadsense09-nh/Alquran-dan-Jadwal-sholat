@@ -1,37 +1,34 @@
 
-pluginManagement {
-    val localPropertiesFile = file("local.properties")
+import org.gradle.api.file.Directory
+import org.gradle.api.tasks.Delete
 
-    require(localPropertiesFile.exists()) {
-        "ERROR: android/local.properties tidak ditemukan. " +
-        "Pastikan GitHub Actions membuat file tersebut sebelum Gradle dijalankan."
-    }
+// NUR QALBU - ROOT ANDROID BUILD CONFIGURATION
 
-    val flutterSdkPath = run {
-        val properties = java.util.Properties()
-
-        localPropertiesFile.inputStream().use {
-            properties.load(it)
-        }
-
-        requireNotNull(properties.getProperty("flutter.sdk")) {
-            "ERROR: flutter.sdk tidak ditemukan di local.properties"
-        }
-    }
-
-    includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
-
+allprojects {
     repositories {
         google()
         mavenCentral()
-        gradlePluginPortal()
     }
 }
 
-plugins {
-    id("dev.flutter.flutter-plugin-loader") version "1.0.0"
-    id("com.android.application") version "9.3.1" apply false
-    id("org.jetbrains.kotlin.android") version "2.4.20" apply false
+val newBuildDir: Directory =
+    rootProject.layout.buildDirectory
+        .dir("../../build")
+        .get()
+
+rootProject.layout.buildDirectory.value(newBuildDir)
+
+subprojects {
+    val newSubprojectBuildDir: Directory =
+        newBuildDir.dir(project.name)
+
+    project.layout.buildDirectory.value(newSubprojectBuildDir)
 }
 
-include(":app")
+subprojects {
+    project.evaluationDependsOn(":app")
+}
+
+tasks.register<Delete>("clean") {
+    delete(rootProject.layout.buildDirectory)
+}
