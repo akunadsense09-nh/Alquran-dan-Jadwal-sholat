@@ -1,3 +1,4 @@
+
 name: alquran_jadwal_sholat
 description: "Nur Qalbu - Aplikasi Al-Quran Digital Offline, Murottal, Jadwal Sholat, dan Kalender Hijriyah."
 publish_to: 'none'
@@ -5,60 +6,53 @@ publish_to: 'none'
 version: 1.0.0+1
 
 environment:
-sdk: '>=3.10.0 <4.0.0'
-flutter: '>=3.38.1'
+  sdk: '>=3.10.0 <4.0.0'
+  flutter: '>=3.38.1'
 
 dependencies:
-flutter:
-sdk: flutter
+  flutter:
+    sdk: flutter
 
-cupertino_icons: ^1.0.8
+  cupertino_icons: ^1.0.8
 
-Tampilan dan jaringan
+  # Tampilan dan jaringan
+  http: ^1.2.1
+  google_fonts: ^6.2.1
 
-http: ^1.2.1
-google_fonts: ^6.2.1
+  # Jadwal sholat dan kalender
+  adhan: ^2.0.0+1
+  geolocator: ^13.0.2
+  geocoding: ^4.0.0
+  hijri: ^3.0.0
+  intl: ^0.19.0
 
-Jadwal sholat dan kalender
+  # Penyimpanan lokal dan database
+  shared_preferences: ^2.2.3
+  path_provider: ^2.1.5
+  path: ^1.9.0
+  sqflite: ^2.4.1
 
-adhan: ^2.0.0+1
-geolocator: ^13.0.2
-geocoding: ^4.0.0
-hijri: ^3.0.0
-intl: ^0.19.0
+  # Audio murottal
+  audioplayers: 6.6.0
 
-Penyimpanan lokal dan database
+  # Iklan AdMob
+  google_mobile_ads: ^9.3.0
 
-shared_preferences: ^2.2.3
-path_provider: ^2.1.5
-path: ^1.9.0
-sqflite: ^2.4.1
+  # Berbagi aplikasi dan konten
+  share_plus: 10.1.4
 
-Audio murottal
-
-audioplayers: 6.6.0
-
-Iklan AdMob
-
-google_mobile_ads: ^9.3.0
-
-Berbagi aplikasi dan konten
-
-share_plus: 10.1.4
-
-Notifikasi jadwal sholat
-
-flutter_local_notifications: 18.0.1
+  # Notifikasi jadwal sholat
+  flutter_local_notifications: 18.0.1
 
 dev_dependencies:
-flutter_test:
-sdk: flutter
-flutter_lints: ^5.0.0
+  flutter_test:
+    sdk: flutter
+
+  flutter_lints: ^5.0.0
 
 flutter:
-uses-material-design: true
+  uses-material-design: true
 
-Database Al-Qur'an offline
-
-assets:
-- assets/data/quran_id.json
+  # Database Al-Qur'an offline
+  assets:
+    - assets/data/quran_id.json
