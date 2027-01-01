@@ -130,8 +130,18 @@ android {
 }
 
 // ==========================================
+// KOTLIN JVM TARGET 17
+// HARUS SAMA DENGAN JAVA TARGET 17
+// ==========================================
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+// ==========================================
 // CORE LIBRARY DESUGARING DEPENDENCY
-// WAJIB BERADA DI LUAR android {}
 // ==========================================
 
 dependencies {
