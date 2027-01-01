@@ -24,18 +24,28 @@ jobs:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-clean-${{ github.run_id }}
 
     steps:
+
+      # ==========================================
       # CHECKOUT
+      # ==========================================
+
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      # JAVA
+      # ==========================================
+      # JAVA 17
+      # ==========================================
+
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
+      # ==========================================
       # FLUTTER
+      # ==========================================
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -43,22 +53,47 @@ jobs:
           flutter-version: '3.50.4'
           cache: true
 
-      # CHECK PROJECT
+      # ==========================================
+      # CHECK PROJECT FILES
+      # ==========================================
+
       - name: Check Project Files
         shell: bash
         run: |
           set -euo pipefail
 
-          test -f pubspec.yaml
-          test -f android/gradlew
-          test -f android/gradle/wrapper/gradle-wrapper.jar
-          test -f android/gradle/wrapper/gradle-wrapper.properties
+          echo "Checking Nur Qalbu project..."
+
+          if [ ! -f pubspec.yaml ]; then
+            echo "ERROR: pubspec.yaml not found"
+            exit 1
+          fi
+
+          if [ ! -f android/gradlew ]; then
+            echo "ERROR: android/gradlew not found"
+            exit 1
+          fi
+
+          if [ ! -f android/gradle/wrapper/gradle-wrapper.properties ]; then
+            echo "ERROR: gradle-wrapper.properties not found"
+            exit 1
+          fi
+
+          echo "Checking Gradle wrapper..."
+
+          if [ ! -f android/gradle/wrapper/gradle-wrapper.jar ]; then
+            echo "ERROR: gradle-wrapper.jar is missing from repository"
+            exit 1
+          fi
 
           chmod +x android/gradlew
 
-          echo "Project files OK"
+          echo "All required project files verified."
 
+      # ==========================================
       # CLEAN GRADLE
+      # ==========================================
+
       - name: Prepare Clean Gradle Environment
         shell: bash
         run: |
@@ -67,9 +102,12 @@ jobs:
           rm -rf "$GRADLE_USER_HOME"
           mkdir -p "$GRADLE_USER_HOME"
 
-          echo "Clean Gradle environment ready"
+          echo "Clean Gradle environment ready."
 
-      # FORCE GRADLE 9.5.0
+      # ==========================================
+      # CONFIGURE GRADLE 9.5.0
+      # ==========================================
+
       - name: Configure Gradle 9.5.0
         shell: bash
         run: |
@@ -85,12 +123,17 @@ jobs:
           zipStorePath=wrapper/dists
           EOF
 
-          echo "Gradle wrapper configured:"
+          echo "Gradle configuration:"
           cat "$WRAPPER"
 
-          grep -Fq 'gradle-9.5.0-bin.zip' "$WRAPPER"
+          grep -Fq "gradle-9.5.0-bin.zip" "$WRAPPER"
 
+          echo "Gradle 9.5.0 configuration completed."
+
+      # ==========================================
       # VERIFY GRADLE
+      # ==========================================
+
       - name: Verify Gradle Wrapper
         working-directory: android
         shell: bash
@@ -101,35 +144,52 @@ jobs:
 
           ./gradlew --version | tee "$RUNNER_TEMP/gradle-version.txt"
 
-          grep -Fq "Gradle 9.5.0" "$RUNNER_TEMP/gradle-version.txt" || {
-            echo "ERROR: Gradle 9.5.0 is not active"
+          if ! grep -Fq "Gradle 9.5.0" "$RUNNER_TEMP/gradle-version.txt"; then
+            echo "ERROR: Gradle 9.5.0 verification failed."
             exit 1
-          }
+          fi
 
-          echo "SUCCESS: Gradle 9.5.0 verified"
+          echo "SUCCESS: Gradle 9.5.0 is active."
 
+          ./gradlew --stop || true
+
+      # ==========================================
       # FLUTTER DEPENDENCIES
+      # ==========================================
+
       - name: Flutter Dependencies
         shell: bash
         run: |
           set -euo pipefail
+
           flutter pub get
 
-      # ANALYZE
+      # ==========================================
+      # FLUTTER ANALYZE
+      # ==========================================
+
       - name: Run Flutter Analyze
         shell: bash
         run: |
           set -euo pipefail
+
           flutter analyze
 
-      # TEST
+      # ==========================================
+      # FLUTTER TEST
+      # ==========================================
+
       - name: Run Flutter Tests
         shell: bash
         run: |
           set -euo pipefail
+
           flutter test
 
+      # ==========================================
       # RELEASE SIGNING
+      # ==========================================
+
       - name: Configure Release Signing
         shell: bash
         env:
@@ -145,9 +205,20 @@ jobs:
             exit 1
           }
 
-          test -n "$KEY_ALIAS"
-          test -n "$KEY_PASSWORD"
-          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS" || {
+            echo "Missing KEY_ALIAS"
+            exit 1
+          }
+
+          test -n "$KEY_PASSWORD" || {
+            echo "Missing KEY_PASSWORD"
+            exit 1
+          }
+
+          test -n "$STORE_PASSWORD" || {
+            echo "Missing STORE_PASSWORD"
+            exit 1
+          }
 
           mkdir -p android/app
 
@@ -163,9 +234,12 @@ jobs:
           storePassword=$STORE_PASSWORD
           EOF
 
-          echo "Release signing configured"
+          echo "Release signing configured successfully."
 
+      # ==========================================
       # BUILD RELEASE APK
+      # ==========================================
+
       - name: Build Release APK
         shell: bash
         run: |
@@ -173,7 +247,12 @@ jobs:
 
           flutter build apk --release
 
+          echo "APK build completed."
+
+      # ==========================================
       # BUILD RELEASE AAB
+      # ==========================================
+
       - name: Build Release AAB
         shell: bash
         run: |
@@ -181,7 +260,12 @@ jobs:
 
           flutter build appbundle --release
 
-      # VERIFY OUTPUT
+          echo "AAB build completed."
+
+      # ==========================================
+      # VERIFY APK AND AAB
+      # ==========================================
+
       - name: Verify Release Files
         shell: bash
         run: |
@@ -190,22 +274,27 @@ jobs:
           APK="build/app/outputs/flutter-apk/app-release.apk"
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
-          test -s "$APK" || {
-            echo "APK file missing or empty"
+          if [ ! -s "$APK" ]; then
+            echo "ERROR: APK missing or empty."
             exit 1
-          }
+          fi
 
-          test -s "$AAB" || {
-            echo "AAB file missing or empty"
+          if [ ! -s "$AAB" ]; then
+            echo "ERROR: AAB missing or empty."
             exit 1
-          }
+          fi
 
-          echo "APK and AAB successfully generated"
+          echo "================================"
+          echo "NUR QALBU RELEASE SUCCESS"
+          echo "================================"
 
           ls -lh "$APK"
           ls -lh "$AAB"
 
-      # UPLOAD ARTIFACTS
+      # ==========================================
+      # UPLOAD APK AND AAB
+      # ==========================================
+
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
