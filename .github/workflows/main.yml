@@ -21,18 +21,28 @@ jobs:
     timeout-minutes: 120
 
     steps:
-      # 1. Checkout
+
+      # ==========================================
+      # 1. CHECKOUT
+      # ==========================================
+
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Java
+      # ==========================================
+      # 2. JAVA 17
+      # ==========================================
+
       - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      # 3. Flutter
+      # ==========================================
+      # 3. FLUTTER
+      # ==========================================
+
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -40,24 +50,85 @@ jobs:
           cache: true
 
       - name: Show build environment
+        shell: bash
         run: |
+          set -euo pipefail
+
           flutter --version
           dart --version
           java -version
 
-      # 4. Check project files
+          echo "ANDROID_HOME=${ANDROID_HOME:-not-set}"
+
+      # ==========================================
+      # 4. PREPARE LOCAL PROPERTIES
+      # HARUS SEBELUM GRADLE DIJALANKAN
+      # ==========================================
+
+      - name: Prepare Android local.properties
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p android
+
+          FLUTTER_BIN="$(readlink -f "$(command -v flutter)")"
+          FLUTTER_ROOT="$(dirname "$(dirname "$FLUTTER_BIN")")"
+
+          ANDROID_SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+
+          if [[ ! -x "$FLUTTER_BIN" ]]; then
+            echo "::error::Flutter executable not found."
+            exit 1
+          fi
+
+          if [[ ! -d "$FLUTTER_ROOT" ]]; then
+            echo "::error::Flutter SDK directory not found."
+            exit 1
+          fi
+
+          if [[ -z "$ANDROID_SDK" || ! -d "$ANDROID_SDK" ]]; then
+            echo "::error::Android SDK directory not found."
+            exit 1
+          fi
+
+          escape_property() {
+            local value="$1"
+            value="${value//\\/\\\\}"
+            value="${value//:/\\:}"
+            value="${value// /\\ }"
+            printf '%s' "$value"
+          }
+
+          SDK_VALUE="$(escape_property "$ANDROID_SDK")"
+          FLUTTER_VALUE="$(escape_property "$FLUTTER_ROOT")"
+
+          {
+            echo "sdk.dir=$SDK_VALUE"
+            echo "flutter.sdk=$FLUTTER_VALUE"
+          } > android/local.properties
+
+          echo "Android local.properties created."
+
+          test -s android/local.properties
+
+      # ==========================================
+      # 5. CHECK PROJECT FILES
+      # ==========================================
+
       - name: Check project files
         shell: bash
         run: |
           set -euo pipefail
 
-          echo "Checking Nur Qalbu project..."
+          required_files=(
+            "pubspec.yaml"
+            "android/gradlew"
+            "android/gradle/wrapper/gradle-wrapper.properties"
+            "android/local.properties"
+          )
 
-          for file in \
-            pubspec.yaml \
-            android/gradlew \
-            android/gradle/wrapper/gradle-wrapper.properties; do
-
+          for file in "${required_files[@]}"; do
             if [[ ! -s "$file" ]]; then
               echo "::error::Missing file: $file"
               exit 1
@@ -67,16 +138,16 @@ jobs:
           done
 
           test -d lib || {
-            echo "::error::lib directory missing"
+            echo "::error::lib directory missing."
             exit 1
           }
 
           if [[ -f android/app/build.gradle.kts ]]; then
-            echo "Android Kotlin Gradle detected."
+            echo "Kotlin Gradle configuration detected."
           elif [[ -f android/app/build.gradle ]]; then
-            echo "Android Groovy Gradle detected."
+            echo "Groovy Gradle configuration detected."
           else
-            echo "::error::Android app Gradle file missing."
+            echo "::error::App Gradle configuration missing."
             exit 1
           fi
 
@@ -84,11 +155,16 @@ jobs:
              [[ -f android/settings.gradle ]]; then
             echo "Android settings detected."
           else
-            echo "::error::Android settings file missing."
+            echo "::error::Android settings missing."
             exit 1
           fi
 
-      # 5. Restore missing Gradle Wrapper correctly
+          chmod +x android/gradlew
+
+      # ==========================================
+      # 6. RESTORE GRADLE WRAPPER
+      # ==========================================
+
       - name: Restore Gradle Wrapper
         shell: bash
         run: |
@@ -97,34 +173,33 @@ jobs:
           PROPERTIES="android/gradle/wrapper/gradle-wrapper.properties"
           WRAPPER="android/gradle/wrapper/gradle-wrapper.jar"
 
-          DISTRIBUTION_URL=$(sed -n \
-            's/^distributionUrl=//p' "$PROPERTIES" \
+          DISTRIBUTION_URL="$(
+            sed -n 's/^distributionUrl=//p' "$PROPERTIES" \
             | head -n 1 \
-            | sed 's/\\:/:/g')
+            | sed 's/\\:/:/g'
+          )"
 
           if [[ -z "$DISTRIBUTION_URL" ]]; then
-            echo "::error::distributionUrl missing."
+            echo "::error::Gradle distributionUrl missing."
             exit 1
           fi
-
-          VERSION=$(basename "$DISTRIBUTION_URL" .zip)
-          VERSION=${VERSION#gradle-}
-          VERSION=${VERSION%-all}
-          VERSION=${VERSION%-bin}
-
-          if [[ -z "$VERSION" ]]; then
-            echo "::error::Cannot determine Gradle version."
-            exit 1
-          fi
-
-          echo "Required Gradle version: $VERSION"
 
           if [[ -s "$WRAPPER" ]]; then
-            echo "Existing Gradle Wrapper JAR found."
+            echo "Gradle Wrapper already exists."
           else
-            echo "Gradle Wrapper JAR missing. Regenerating..."
+            VERSION="$(basename "$DISTRIBUTION_URL" .zip)"
+            VERSION="${VERSION#gradle-}"
+            VERSION="${VERSION%-bin}"
+            VERSION="${VERSION%-all}"
 
-            TEMP_DIR=$(mktemp -d)
+            if [[ -z "$VERSION" ]]; then
+              echo "::error::Cannot detect Gradle version."
+              exit 1
+            fi
+
+            echo "Restoring Gradle Wrapper for $VERSION"
+
+            TEMP_DIR="$(mktemp -d)"
             trap 'rm -rf "$TEMP_DIR"' EXIT
 
             curl -fL --retry 3 \
@@ -136,7 +211,7 @@ jobs:
             GRADLE_BIN="$TEMP_DIR/gradle-${VERSION}/bin/gradle"
 
             if [[ ! -x "$GRADLE_BIN" ]]; then
-              echo "::error::Gradle executable missing."
+              echo "::error::Gradle executable unavailable."
               exit 1
             fi
 
@@ -149,35 +224,46 @@ jobs:
           fi
 
           if [[ ! -s "$WRAPPER" ]]; then
-            echo "::error::Gradle Wrapper regeneration failed."
+            echo "::error::Gradle Wrapper JAR missing after restoration."
             exit 1
           fi
 
           chmod +x android/gradlew
 
-          echo "Gradle Wrapper successfully verified."
+          echo "Gradle Wrapper ready."
           ls -lh "$WRAPPER"
 
-      # 6. Verify Gradle
+      # ==========================================
+      # 7. VERIFY GRADLE
+      # ==========================================
+
       - name: Verify Gradle
         shell: bash
         run: |
           set -euo pipefail
+
           cd android
           ./gradlew --version
 
-      # 7. Android SDK
+      # ==========================================
+      # 8. ANDROID SDK
+      # ==========================================
+
       - name: Configure Android SDK
         shell: bash
         run: |
           set -euo pipefail
 
-          SDKMANAGER=$(find "$ANDROID_HOME" \
-            -type f -name sdkmanager \
-            | head -n 1)
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 
-          if [[ -z "$SDKMANAGER" ]]; then
-            echo "::error::Android SDK Manager not found."
+          if [[ ! -x "$SDKMANAGER" ]]; then
+            SDKMANAGER="$(find "$ANDROID_HOME" \
+              -type f -name sdkmanager \
+              | head -n 1)"
+          fi
+
+          if [[ -z "$SDKMANAGER" || ! -x "$SDKMANAGER" ]]; then
+            echo "::error::sdkmanager not found."
             exit 1
           fi
 
@@ -188,7 +274,10 @@ jobs:
             "platforms;android-35" \
             "build-tools;35.0.0"
 
-      # 8. Release signing
+      # ==========================================
+      # 9. RELEASE SIGNING
+      # ==========================================
+
       - name: Configure Release Signing
         shell: bash
         env:
@@ -217,21 +306,27 @@ jobs:
             | base64 --decode \
             > android/app/upload-keystore.jks
 
-          test -s android/app/upload-keystore.jks
+          if [[ ! -s android/app/upload-keystore.jks ]]; then
+            echo "::error::Keystore invalid or empty."
+            exit 1
+          fi
 
-          cat > android/key.properties <<EOF
-          storePassword=$STORE_PASSWORD
-          keyPassword=$KEY_PASSWORD
-          keyAlias=$KEY_ALIAS
-          storeFile=app/upload-keystore.jks
-          EOF
+          {
+            printf 'storePassword=%s\n' "$STORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=app/upload-keystore.jks\n'
+          } > android/key.properties
 
           chmod 600 android/key.properties
           chmod 600 android/app/upload-keystore.jks
 
-          echo "Release signing files created."
+          echo "Release signing configured."
 
-      # 9. Verify keystore
+      # ==========================================
+      # 10. VERIFY KEYSTORE
+      # ==========================================
+
       - name: Verify Release Keystore
         shell: bash
         env:
@@ -247,33 +342,60 @@ jobs:
 
           echo "Keystore verified."
 
-      # 10. Flutter dependencies
+      # ==========================================
+      # 11. FLUTTER DEPENDENCIES
+      # ==========================================
+
       - name: Get Flutter Dependencies
         run: flutter pub get
 
-      # 11. Validate signing files
+      # ==========================================
+      # 12. VALIDATE SIGNING
+      # ==========================================
+
       - name: Validate Release Signing
+        shell: bash
         run: |
+          set -euo pipefail
+
           test -s android/key.properties
           test -s android/app/upload-keystore.jks
+          test -s android/local.properties
 
-      # 12. Analyze
+          echo "Signing and local configuration verified."
+
+      # ==========================================
+      # 13. ANALYZE
+      # ==========================================
+
       - name: Analyze Flutter
         run: flutter analyze --no-pub --no-fatal-infos
 
-      # 13. Tests
+      # ==========================================
+      # 14. TEST
+      # ==========================================
+
       - name: Run Flutter Tests
         run: flutter test --no-pub
 
-      # 14. Build APK
+      # ==========================================
+      # 15. BUILD APK
+      # ==========================================
+
       - name: Build Release APK
         run: flutter build apk --release
 
-      # 15. Build AAB
+      # ==========================================
+      # 16. BUILD AAB
+      # ==========================================
+
       - name: Build Release AAB
         run: flutter build appbundle --release
 
-      # 16. Verify output
+      # ==========================================
+      # 17. VERIFY OUTPUT
+      # ==========================================
+
       - name: Verify APK and AAB
         shell: bash
         run: |
@@ -283,41 +405,51 @@ jobs:
           AAB="build/app/outputs/bundle/release/app-release.aab"
 
           test -s "$APK" || {
-            echo "::error::APK not generated."
+            echo "::error::APK release missing."
             exit 1
           }
 
           test -s "$AAB" || {
-            echo "::error::AAB not generated."
+            echo "::error::AAB release missing."
             exit 1
           }
 
           ls -lh "$APK" "$AAB"
 
-      # 17. APK signature
+      # ==========================================
+      # 18. VERIFY APK SIGNATURE
+      # ==========================================
+
       - name: Verify APK Signature
         shell: bash
         run: |
           set -euo pipefail
 
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" \
-            -type f -name apksigner \
-            | sort -V | tail -n 1)
+          APKSIGNER="$ANDROID_HOME/build-tools/35.0.0/apksigner"
 
-          test -n "$APKSIGNER"
+          if [[ ! -x "$APKSIGNER" ]]; then
+            echo "::error::apksigner unavailable."
+            exit 1
+          fi
 
           "$APKSIGNER" verify \
             --verbose \
             --print-certs \
             build/app/outputs/flutter-apk/app-release.apk
 
-      # 18. AAB signature
+      # ==========================================
+      # 19. VERIFY AAB SIGNATURE
+      # ==========================================
+
       - name: Verify AAB Signature
         run: |
           jarsigner -verify \
             build/app/outputs/bundle/release/app-release.aab
 
-      # 19. Checksums
+      # ==========================================
+      # 20. CHECKSUM
+      # ==========================================
+
       - name: Generate SHA256 Checksums
         run: |
           sha256sum \
@@ -325,7 +457,12 @@ jobs:
             build/app/outputs/bundle/release/app-release.aab \
             > build-checksums.txt
 
-      # 20. Upload
+          cat build-checksums.txt
+
+      # ==========================================
+      # 21. UPLOAD
+      # ==========================================
+
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
