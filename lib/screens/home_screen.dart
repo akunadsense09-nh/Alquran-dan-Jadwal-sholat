@@ -1,7 +1,7 @@
+
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import 'package:adhan_dart/adhan_dart.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:intl/intl.dart';
@@ -16,27 +16,31 @@ import 'quran_reader_screen.dart';
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
 
-  const HomeScreen({super.key, required this.onNavigate});
+  const HomeScreen({
+    super.key,
+    required this.onNavigate,
+  });
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  String _city = 'Memuat...';
-  String _hijriText = '';
+  String _city = 'Memuat lokasi...';
+  String _hijriText = 'Memuat tanggal Hijriah...';
 
   ({int surah, int ayah})? _lastRead;
+
+  JadwalSholat? _prayerTimes;
 
   BannerAd? _bannerAd;
   Timer? _ticker;
 
   String _countdown = '--:--:--';
-  String _nextPrayerName = '-';
-
-  PrayerTimes? _prayerTimes;
+  String _nextPrayerName = 'Memuat...';
 
   bool _loading = true;
+  bool _bannerLoading = false;
 
   @override
   void initState() {
@@ -57,30 +61,26 @@ class _HomeScreenState extends State<HomeScreen> {
   // ==========================================
 
   Future<void> _initBanner() async {
+    if (_bannerLoading || _bannerAd != null) return;
+
+    _bannerLoading = true;
+
     try {
-      // Tunggu sampai AdMob siap.
-      for (var i = 0; i < 15 && !AdMobService.ready; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 500));
-
-        if (!mounted) return;
-      }
-
-      if (!mounted || !AdMobService.ready) return;
-
       final ad = AdMobService.createBannerAd();
 
       if (!mounted) {
-        ad?.dispose();
+        ad.dispose();
         return;
       }
 
-      if (ad != null) {
-        setState(() {
-          _bannerAd = ad;
-        });
-      }
-    } catch (e) {
+      setState(() {
+        _bannerAd = ad;
+      });
+    } catch (e, stackTrace) {
       debugPrint('AdMob Banner Error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+    } finally {
+      _bannerLoading = false;
     }
   }
 
@@ -89,17 +89,27 @@ class _HomeScreenState extends State<HomeScreen> {
   // ==========================================
 
   Future<void> _loadData() async {
+    if (mounted) {
+      setState(() {
+        _loading = true;
+      });
+    }
+
     try {
-      final loc = await PrefsService.location();
-      final correction = await PrefsService.hijriCorrection();
-      final hanafi = await PrefsService.hanafi();
-      final lastRead = await PrefsService.lastRead();
+      final loc = await PrefsService.getLocation();
+      final correction = await PrefsService.getHijriCorrection();
+      final hanafi = await PrefsService.isHanafiMadhab();
+      final lastRead = await PrefsService.getLastRead();
 
-      final hijri = HijriService.getToday(correctionDays: correction);
+      final adjustedDate = DateTime.now().add(
+        Duration(days: correction),
+      );
 
-      final times = PrayerService.calculate(
-        lat: loc.lat,
-        lng: loc.lng,
+      final hijri = HijriService.fromGregorian(adjustedDate);
+
+      final times = PrayerService.getPrayerTimes(
+        latitude: loc.lat,
+        longitude: loc.lng,
         madhab: hanafi ? Madhab.hanafi : Madhab.shafi,
       );
 
@@ -109,7 +119,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _city = loc.city;
         _lastRead = lastRead;
 
-        _hijriText = '${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear} H';
+        _hijriText =
+            '${hijri.hDay} ${hijri.getLongMonthName()} ${hijri.hYear} H';
 
         _prayerTimes = times;
         _loading = false;
@@ -123,9 +134,11 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       setState(() {
-        _city = 'Lokasi tidak tersedia';
+        _city = 'Lokasi belum tersedia';
         _hijriText = 'Tanggal Hijriah tidak tersedia';
         _loading = false;
+        _nextPrayerName = 'Jadwal belum tersedia';
+        _countdown = '--:--:--';
       });
     }
   }
@@ -135,33 +148,63 @@ class _HomeScreenState extends State<HomeScreen> {
   // ==========================================
 
   void _updateCountdown() {
+    if (!mounted) return;
+
     final times = _prayerTimes;
 
-    if (times == null || !mounted) return;
+    if (times == null) return;
 
     final now = DateTime.now();
 
-    final nextPrayer = times.nextPrayer();
+    final prayerList = <MapEntry<String, DateTime>>[
+      MapEntry('Subuh', times.fajr),
+      MapEntry('Dzuhur', times.dhuhr),
+      MapEntry('Ashar', times.asr),
+      MapEntry('Maghrib', times.maghrib),
+      MapEntry('Isya', times.isha),
+    ];
 
-    DateTime? target = times.timeForPrayer(nextPrayer);
+    MapEntry<String, DateTime>? nextPrayer;
 
-    String prayerName = _prayerLabel(nextPrayer);
-
-    // Setelah Isya, hitung menuju Subuh besok.
-    if (target == null || nextPrayer == Prayer.none) {
-      target = DateTime(
-        times.fajr.year,
-        times.fajr.month,
-        times.fajr.day + 1,
-        times.fajr.hour,
-        times.fajr.minute,
-        times.fajr.second,
-      );
-
-      prayerName = 'Subuh';
+    for (final prayer in prayerList) {
+      if (prayer.value.isAfter(now)) {
+        nextPrayer = prayer;
+        break;
+      }
     }
 
-    var difference = target.difference(now);
+    // Jika seluruh jadwal hari ini sudah lewat,
+    // hitung menuju waktu Subuh hari berikutnya.
+    if (nextPrayer == null) {
+      final tomorrow = now.add(const Duration(days: 1));
+
+      try {
+        final loc = _getCurrentLocationSync();
+
+        final tomorrowTimes = PrayerService.getPrayerTimes(
+          latitude: loc.lat,
+          longitude: loc.lng,
+          date: tomorrow,
+          madhab: _currentMadhab,
+        );
+
+        nextPrayer = MapEntry('Subuh', tomorrowTimes.fajr);
+      } catch (e) {
+        debugPrint('Tomorrow prayer calculation error: $e');
+
+        final tomorrowFajr = DateTime(
+          now.year,
+          now.month,
+          now.day + 1,
+          times.fajr.hour,
+          times.fajr.minute,
+        );
+
+        nextPrayer = MapEntry('Subuh', tomorrowFajr);
+      }
+    }
+
+    var difference = nextPrayer.value.difference(now);
 
     if (difference.isNegative) {
       difference = Duration.zero;
@@ -169,40 +212,42 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final hours = difference.inHours.toString().padLeft(2, '0');
 
-    final minutes = (difference.inMinutes % 60).toString().padLeft(2, '0');
+    final minutes = (difference.inMinutes % 60)
+        .toString()
+        .padLeft(2, '0');
 
-    final seconds = (difference.inSeconds % 60).toString().padLeft(2, '0');
+    final seconds = (difference.inSeconds % 60)
+        .toString()
+        .padLeft(2, '0');
 
-    setState(() {
-      _nextPrayerName = prayerName;
-      _countdown = '$hours:$minutes:$seconds';
-    });
-  }
+    final newCountdown = '$hours:$minutes:$seconds';
 
-  String _prayerLabel(Prayer prayer) {
-    switch (prayer) {
-      case Prayer.fajr:
-        return 'Subuh';
-
-      case Prayer.sunrise:
-        return 'Terbit';
-
-      case Prayer.dhuhr:
-        return 'Dzuhur';
-
-      case Prayer.asr:
-        return 'Ashar';
-
-      case Prayer.maghrib:
-        return 'Maghrib';
-
-      case Prayer.isha:
-        return 'Isya';
-
-      default:
-        return 'Subuh';
+    if (_countdown != newCountdown ||
+        _nextPrayerName != nextPrayer.key) {
+      setState(() {
+        _nextPrayerName = nextPrayer!.key;
+        _countdown = newCountdown;
+      });
     }
   }
+
+  // ==========================================
+  // LOCATION AND MADHAB CACHE
+  // ==========================================
+
+  ({double lat, double lng}) _getCurrentLocationSync() {
+    // Prayer countdown uses the location already loaded.
+    // These values are updated when _loadData completes.
+    return (
+      lat: _cachedLatitude,
+      lng: _cachedLongitude,
+    );
+  }
+
+  double _cachedLatitude = -6.2088;
+  double _cachedLongitude = 106.8456;
+
+  Madhab _currentMadhab = Madhab.shafi;
 
   // ==========================================
   // DISPOSE
@@ -212,6 +257,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void dispose() {
     _ticker?.cancel();
     _bannerAd?.dispose();
+    _bannerAd = null;
 
     super.dispose();
   }
@@ -222,18 +268,28 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final masehi = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
+    final masehi = DateFormat(
+      'EEEE, d MMMM y',
+      'id_ID',
+    ).format(DateTime.now());
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Nur Qalbu'), centerTitle: true),
-
+      appBar: AppBar(
+        title: const Text('Nur Qalbu'),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang',
+            onPressed: _loading ? null : _loadData,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: _loadData,
-
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.all(16),
-
           children: [
             _buildHeaderCard(masehi),
 
@@ -247,12 +303,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
             if (_bannerAd != null) ...[
               const SizedBox(height: 24),
-
               Center(
                 child: SizedBox(
                   width: _bannerAd!.size.width.toDouble(),
                   height: _bannerAd!.size.height.toDouble(),
-
                   child: AdWidget(ad: _bannerAd!),
                 ),
               ),
@@ -272,16 +326,16 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildHeaderCard(String masehi) {
     return Container(
       padding: const EdgeInsets.all(20),
-
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [AppTheme.darkGreen, AppTheme.green],
+          colors: [
+            AppTheme.darkGreen,
+            AppTheme.green,
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-
         borderRadius: BorderRadius.circular(18),
-
         boxShadow: [
           BoxShadow(
             color: AppTheme.green.withValues(alpha: 0.3),
@@ -290,25 +344,27 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-
         children: [
           Row(
             children: [
-              const Icon(Icons.location_on, color: Colors.white70, size: 16),
-
+              const Icon(
+                Icons.location_on,
+                color: Colors.white70,
+                size: 16,
+              ),
               const SizedBox(width: 4),
-
               Expanded(
                 child: Text(
                   _city,
-                  style: const TextStyle(color: Colors.white70, fontSize: 13),
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 13,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-
               if (_loading)
                 const SizedBox(
                   width: 14,
@@ -341,7 +397,9 @@ class _HomeScreenState extends State<HomeScreen> {
               fontSize: 36,
               fontWeight: FontWeight.bold,
               letterSpacing: 1.5,
-              fontFeatures: [ui.FontFeature.tabularFigures()],
+              fontFeatures: [
+                ui.FontFeature.tabularFigures(),
+              ],
             ),
           ),
 
@@ -367,38 +425,43 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildLastReadCard() {
     return Card(
       elevation: 1,
-
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+      ),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 8,
+        ),
         leading: Container(
           padding: const EdgeInsets.all(8),
-
           decoration: BoxDecoration(
             color: AppTheme.green.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-
-          child: const Icon(Icons.bookmark, color: AppTheme.green),
+          child: const Icon(
+            Icons.bookmark,
+            color: AppTheme.green,
+          ),
         ),
-
         title: const Text(
           'Terakhir Dibaca',
-          style: TextStyle(fontWeight: FontWeight.w600),
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+          ),
         ),
-
         subtitle: Text(
           _lastRead != null
               ? 'Surat ${_lastRead!.surah}, Ayat ${_lastRead!.ayah}'
               : 'Belum ada penanda ayat',
-
-          style: const TextStyle(color: Colors.grey),
+          style: const TextStyle(
+            color: Colors.grey,
+          ),
         ),
-
-        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
-
+        trailing: const Icon(
+          Icons.chevron_right,
+          color: Colors.grey,
+        ),
         onTap: () {
           final lastRead = _lastRead;
 
@@ -481,40 +544,42 @@ class _QuickButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return InkWell(
       onTap: onTap,
-
       borderRadius: BorderRadius.circular(16),
-
       child: Ink(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-
-        decoration: BoxDecoration(
-          color:
-              Theme.of(context).cardTheme.color ??
-              Theme.of(context).colorScheme.surface,
-
-          borderRadius: BorderRadius.circular(16),
-
-          border: Border.all(color: AppTheme.green.withValues(alpha: 0.2)),
+        padding: const EdgeInsets.symmetric(
+          vertical: 16,
+          horizontal: 8,
         ),
-
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color ??
+              Theme.of(context).colorScheme.surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppTheme.green.withValues(alpha: 0.2),
+          ),
+        ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
-
           children: [
-            Icon(icon, color: AppTheme.green, size: 28),
+            Icon(
+              icon,
+              color: AppTheme.green,
+              size: 28,
+            ),
 
             const SizedBox(height: 8),
 
             Text(
               label,
               textAlign: TextAlign.center,
-
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
-                color: Colors.black87,
+                color: isDark ? Colors.white : Colors.black87,
               ),
             ),
           ],
