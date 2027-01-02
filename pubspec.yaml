@@ -1,3 +1,4 @@
+
 name: alquran_jadwal_sholat
 description: "Nur Qalbu - Aplikasi Al-Quran Digital Offline, Murottal, Jadwal Sholat, dan Kalender Hijriyah."
 publish_to: 'none'
@@ -12,6 +13,9 @@ dependencies:
   flutter:
     sdk: flutter
 
+  flutter_localizations:
+    sdk: flutter
+
   cupertino_icons: ^1.0.8
 
   # Tampilan dan jaringan
@@ -23,7 +27,7 @@ dependencies:
   geolocator: ^13.0.2
   geocoding: ^4.0.0
   hijri: ^3.0.0
-  intl: ^0.19.0
+  intl: ^0.20.2
 
   # Penyimpanan lokal dan database
   shared_preferences: ^2.2.3
@@ -43,7 +47,7 @@ dependencies:
   # Notifikasi jadwal sholat
   flutter_local_notifications: ^18.0.1
 
-  # ⬇️ TAMBAHKAN INI — WAJIB untuk flutter_local_notifications zonedSchedule
+  # Zona waktu untuk notifikasi terjadwal
   timezone: ^0.9.4
 
 dev_dependencies:
