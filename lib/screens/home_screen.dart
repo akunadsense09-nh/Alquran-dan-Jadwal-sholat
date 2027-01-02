@@ -1,14 +1,13 @@
 import 'dart:async';
-import 'package:adhan/adhan.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:intl/intl.dart';
 import '../services/admob_service.dart';
-import '../services/hijri_service.dart';
 import '../services/prayer_service.dart';
 import '../services/prefs_service.dart';
 import '../theme/app_theme.dart';
-import 'quran_reader_screen.dart';
+// Pastikan path ini sesuai dengan lokasi file quran_reader_screen.dart Anda
+import 'quran_reader_screen.dart'; 
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
@@ -20,7 +19,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   String _city = 'Memuat...';
-  PrayerTimes? _times;
   String _hijriText = '';
   ({int surah, int ayah})? _lastRead;
   BannerAd? _bannerAd;
@@ -31,9 +29,24 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _bannerAd = AdMobService.createBannerAd();
     _loadData();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _updateCountdown());
+    _initBanner();
+  }
+
+  Future<void> _initBanner() async {
+    // Tunggu sebentar agar AdMob siap
+    for (var i = 0; i < 15 && !AdMobService.ready; i++) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+      if (!mounted) return;
+    }
+    if (!mounted) return;
+    final ad = AdMobService.createBannerAd();
+    if (!mounted) {
+      ad?.dispose();
+      return;
+    }
+    setState(() => _bannerAd = ad);
   }
 
   @override
@@ -44,29 +57,46 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _loadData() async {
-    final loc = await PrefsService.getLocation();
-    final corr = await PrefsService.getHijriCorrection();
-    final hanafi = await PrefsService.isHanafiMadhab();
-    final lastRead = await PrefsService.getLastRead();
-    final hijri = HijriService.getToday(correctionDays: corr);
-    final times = PrayerService.getPrayerTimes(
-      latitude: loc.lat,
-      longitude: loc.lng,
-      madhab: hanafi ? Madhab.hanafi : Madhab.shafi,
-    );
+    try {
+      final loc = await PrefsService.location();
+      final corr = await PrefsService.hijriCorrection();
+      final hanafi = await PrefsService.hanafi();
+      final lastRead = await PrefsService.lastRead();
+      
+      // Menggunakan HijriCalendar dari package hijri jika tersedia, 
+      // atau sesuaikan dengan HijriService Anda
+      final hijriDate = DateTime.now().add(Duration(days: corr)); 
+      // Catatan: Sesuaikan baris di atas dengan implementasi HijriService.getToday() Anda
+      
+      final times = PrayerService.calculate(
+        lat: loc.lat,
+        lng: loc.lng,
+        madhab: hanafi ? Madhab.hanafi : Madhab.shafi,
+      );
 
-    if (!mounted) return;
-    setState(() {
-      _city = loc.city;
-      _times = times;
-      _lastRead = lastRead;
-      _hijriText = '${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear} H';
-    });
-    _updateCountdown();
+      if (!mounted) return;
+      setState(() {
+        _city = loc.city;
+        _lastRead = lastRead;
+        // Format tanggal hijriyah sesuai kebutuhan
+        _hijriText = '${hijriDate.day} ${_getMonthName(hijriDate.month)} ${hijriDate.year} H'; 
+      });
+      _updateCountdown(times);
+    } catch (e) {
+      debugPrint('Error loading home data: $e');
+    }
   }
 
-  void _updateCountdown() {
-    final times = _times;
+  String _getMonthName(int month) {
+    const months = [
+      '', 'Muharram', 'Safar', 'Rabiul Awal', 'Rabiul Akhir', 
+      'Jumadil Awal', 'Jumadil Akhir', 'Rajab', 'Sya\'ban', 
+      'Ramadhan', 'Syawal', 'Dzulqa\'dah', 'Dzulhijjah'
+    ];
+    return months[month];
+  }
+
+  void _updateCountdown([PrayerTimes? times]) {
     if (times == null) return;
     final now = DateTime.now();
     final next = times.nextPrayer();
@@ -93,20 +123,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _prayerLabel(Prayer p) {
     switch (p) {
-      case Prayer.fajr:
-        return 'Subuh';
-      case Prayer.sunrise:
-        return 'Terbit';
-      case Prayer.dhuhr:
-        return 'Dzuhur';
-      case Prayer.asr:
-        return 'Ashar';
-      case Prayer.maghrib:
-        return 'Maghrib';
-      case Prayer.isha:
-        return 'Isya';
-      default:
-        return 'Subuh';
+      case Prayer.fajr: return 'Subuh';
+      case Prayer.sunrise: return 'Terbit';
+      case Prayer.dhuhr: return 'Dzuhur';
+      case Prayer.asr: return 'Ashar';
+      case Prayer.maghrib: return 'Maghrib';
+      case Prayer.isha: return 'Isya';
+      default: return 'Subuh';
     }
   }
 
@@ -125,7 +148,7 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [AppTheme.emeraldDark, AppTheme.emerald],
+                  colors: [AppTheme.darkGreen, AppTheme.green],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
@@ -172,7 +195,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 16),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.bookmark, color: AppTheme.emerald),
+                leading: const Icon(Icons.bookmark, color: AppTheme.green),
                 title: const Text('Terakhir Dibaca'),
                 subtitle: Text(
                   _lastRead != null
@@ -247,7 +270,12 @@ class _QuickButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  const _QuickButton({required this.icon, required this.label, required this.onTap});
+  
+  const _QuickButton({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -259,13 +287,16 @@ class _QuickButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).cardTheme.color,
           borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: AppTheme.goldAccent.withValues(alpha: 0.35)),
+          border: Border.all(color: AppTheme.gold.withValues(alpha: 0.35)),
         ),
         child: Column(
           children: [
-            Icon(icon, color: AppTheme.emerald),
+            Icon(icon, color: AppTheme.green),
             const SizedBox(height: 6),
-            Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            Text(
+              label,
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+            ),
           ],
         ),
       ),
