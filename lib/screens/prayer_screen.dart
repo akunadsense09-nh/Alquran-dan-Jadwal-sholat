@@ -49,7 +49,9 @@ class _PrayerScreenState extends State<PrayerScreen> {
       if (!serviceEnabled) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Layanan GPS mati. Menggunakan lokasi tersimpan.')),
+            const SnackBar(
+              content: Text('Layanan GPS mati. Menggunakan lokasi tersimpan.'),
+            ),
           );
         }
         return;
@@ -59,24 +61,35 @@ class _PrayerScreenState extends State<PrayerScreen> {
       if (perm == LocationPermission.denied) {
         perm = await Geolocator.requestPermission();
       }
-      final granted = perm == LocationPermission.always || perm == LocationPermission.whileInUse;
+      final granted = perm == LocationPermission.always ||
+          perm == LocationPermission.whileInUse;
       if (!granted) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Izin lokasi ditolak. Menggunakan lokasi tersimpan.')),
+            const SnackBar(
+              content: Text('Izin lokasi ditolak. Menggunakan lokasi tersimpan.'),
+            ),
           );
         }
         return;
       }
 
       final pos = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.medium),
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+        ),
       );
-      String cityName = '${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)}';
+      String cityName =
+          '${pos.latitude.toStringAsFixed(2)}, ${pos.longitude.toStringAsFixed(2)}';
       try {
-        final marks = await placemarkFromCoordinates(pos.latitude, pos.longitude);
+        final marks = await placemarkFromCoordinates(
+          pos.latitude,
+          pos.longitude,
+        );
         if (marks.isNotEmpty) {
-          cityName = marks.first.locality ?? marks.first.subAdministrativeArea ?? cityName;
+          cityName = marks.first.locality ??
+              marks.first.subAdministrativeArea ??
+              cityName;
         }
       } catch (_) {}
 
@@ -94,7 +107,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
     final rows = times == null
         ? <({String name, String time})>[]
         : [
-            (name: 'Imsak', time: fmt.format(PrayerService.getImsakTime(times))),
+            (
+              name: 'Imsak',
+              time: fmt.format(PrayerService.getImsakTime(times)),
+            ),
             (name: 'Subuh', time: fmt.format(times.fajr)),
             (name: 'Terbit', time: fmt.format(times.sunrise)),
             (name: 'Dzuhur', time: fmt.format(times.dhuhr)),
@@ -112,7 +128,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.my_location),
             tooltip: 'Perbarui lokasi GPS',
@@ -126,7 +145,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
           Card(
             child: ListTile(
               leading: const Icon(Icons.place, color: AppTheme.emerald),
-              title: Text(_city, style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(
+                _city,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
               subtitle: const Text('Kemenag RI (Subuh 20° • Isya 18°)'),
               trailing: Switch(
                 value: _hanafi,
@@ -138,15 +160,24 @@ class _PrayerScreenState extends State<PrayerScreen> {
             ),
           ),
           const SizedBox(height: 8),
-          ...rows.map((r) => Card(
-                child: ListTile(
-                  title: Text(r.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                  trailing: Text(
-                    r.time,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.emerald),
+          ...rows.map(
+            (r) => Card(
+              child: ListTile(
+                title: Text(
+                  r.name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                trailing: Text(
+                  r.time,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.emerald,
                   ),
                 ),
-              )),
+              ),
+            ),
+          ),
         ],
       ),
     );
