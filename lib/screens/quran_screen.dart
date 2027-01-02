@@ -3,8 +3,11 @@ import 'package:flutter/material.dart';
 import '../database/quran_database.dart';
 import '../models/quran_models.dart';
 import '../services/prefs_service.dart';
-import '../theme/app_theme.dart';
 import 'quran_reader_screen.dart';
+
+// ✅ WARNA LOKAL — pengganti AppTheme.emerald & AppTheme.goldAccent yang belum ada
+const Color _emerald = Color(0xFF50C878);
+const Color _goldAccent = Color(0xFFFFD700);
 
 class QuranScreen extends StatefulWidget {
   const QuranScreen({super.key});
@@ -130,9 +133,8 @@ class _QuranScreenState extends State<QuranScreen> {
                       )
                     : null,
                 filled: true,
-                fillColor: Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest,
+                fillColor:
+                    Theme.of(context).colorScheme.surfaceContainerHighest,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
@@ -146,8 +148,8 @@ class _QuranScreenState extends State<QuranScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _surahs.isEmpty
-          ? _buildEmptyDatabase()
-          : _buildContent(),
+              ? _buildEmptyDatabase()
+              : _buildContent(),
     );
   }
 
@@ -158,11 +160,7 @@ class _QuranScreenState extends State<QuranScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.cloud_off_outlined,
-              size: 80,
-              color: Colors.grey.shade400,
-            ),
+            Icon(Icons.cloud_off_outlined, size: 80, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             const Text(
               'Database Belum Terisi',
@@ -183,8 +181,7 @@ class _QuranScreenState extends State<QuranScreen> {
   Widget _buildContent() {
     final hasSurahResults = _filteredSurahs.isNotEmpty;
     final hasAyahResults = _searchAyahs.isNotEmpty;
-    final noResults =
-        _query.isNotEmpty &&
+    final noResults = _query.isNotEmpty &&
         !hasSurahResults &&
         !hasAyahResults &&
         !_searchingAyahs;
@@ -202,14 +199,16 @@ class _QuranScreenState extends State<QuranScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.menu_book,
-                    color: AppTheme.emerald,
-                    size: 20,
-                  ),
+                  // ✅ const valid karena _emerald adalah top-level const
+                  const Icon(Icons.menu_book, color: _emerald, size: 20),
                   const SizedBox(width: 8),
+                  const Text(
+                    'Surat',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(width: 4),
                   Text(
-                    'Surat (${_filteredSurahs.length})',
+                    '(${_filteredSurahs.length})',
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.bold,
@@ -234,11 +233,7 @@ class _QuranScreenState extends State<QuranScreen> {
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.format_quote,
-                    color: AppTheme.emerald,
-                    size: 20,
-                  ),
+                  const Icon(Icons.format_quote, color: _emerald, size: 20),
                   const SizedBox(width: 8),
                   const Text(
                     'Kecocokan Ayat',
@@ -334,14 +329,14 @@ class _QuranScreenState extends State<QuranScreen> {
                     Icon(
                       Icons.hexagon_outlined,
                       size: 48,
-                      color: AppTheme.emerald.withValues(alpha: 0.2),
+                      color: _emerald.withValues(alpha: 0.2),
                     ),
                     Text(
                       '${s.number}',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
-                        color: AppTheme.emerald,
+                        color: _emerald,
                       ),
                     ),
                   ],
@@ -371,26 +366,20 @@ class _QuranScreenState extends State<QuranScreen> {
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: AppTheme.goldAccent.withValues(
-                                  alpha: 0.2,
-                                ),
+                                color: _goldAccent.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
-                                    Icons.bookmark,
-                                    size: 12,
-                                    color: AppTheme.goldAccent,
-                                  ),
+                                  Icon(Icons.bookmark, size: 12, color: _goldAccent),
                                   SizedBox(width: 4),
                                   Text(
                                     'Terakhir',
                                     style: TextStyle(
                                       fontSize: 10,
                                       fontWeight: FontWeight.w600,
-                                      color: AppTheme.goldAccent,
+                                      color: _goldAccent,
                                     ),
                                   ),
                                 ],
@@ -401,10 +390,7 @@ class _QuranScreenState extends State<QuranScreen> {
                       const SizedBox(height: 4),
                       Text(
                         '${s.translationId} • ${s.ayahCount} ayat • ${s.revelationType}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey.shade600,
-                        ),
+                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
                       ),
                     ],
                   ),
@@ -417,7 +403,7 @@ class _QuranScreenState extends State<QuranScreen> {
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w600,
-                    color: AppTheme.emerald,
+                    color: _emerald,
                     fontFamily: 'KFGQPC Uthman Taha Naskh',
                   ),
                 ),
@@ -446,12 +432,9 @@ class _QuranScreenState extends State<QuranScreen> {
               children: [
                 // Header: Surat:Ayat
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                   decoration: BoxDecoration(
-                    color: AppTheme.emerald.withValues(alpha: 0.1),
+                    color: _emerald.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -459,7 +442,7 @@ class _QuranScreenState extends State<QuranScreen> {
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: AppTheme.emerald,
+                      color: _emerald,
                     ),
                   ),
                 ),
@@ -481,16 +464,14 @@ class _QuranScreenState extends State<QuranScreen> {
                 ),
                 const SizedBox(height: 12),
 
-                // Terjemahan
-                Text(
-                  _highlightQuery(a.translationId, _query),
+                // ✅ PERBAIKAN: _highlightQuery sekarang return Text widget yang sudah styled
+                // Sebelumnya: Text(_highlightQuery(...)) → ERROR karena _highlightQuery return Widget, bukan String
+                _highlightQuery(
+                  a.translationId,
+                  _query,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 14,
-                    height: 1.5,
-                    color: Colors.grey.shade700,
-                  ),
+                  defaultColor: Colors.grey.shade700,
                 ),
               ],
             ),
@@ -505,10 +486,27 @@ class _QuranScreenState extends State<QuranScreen> {
     return '${text.substring(0, maxLength)}...';
   }
 
-  // Highlight kata yang dicari (opsional, bisa di-implement dengan RichText)
-  Widget _highlightQuery(String text, String query) {
+  // ✅ PERBAIKAN: return Text widget (bukan String), terima parameter styling
+  Widget _highlightQuery(
+    String text,
+    String query, {
+    int? maxLines,
+    TextOverflow? overflow,
+    Color? defaultColor,
+  }) {
+    final baseStyle = TextStyle(
+      fontSize: 14,
+      height: 1.5,
+      color: defaultColor ?? Colors.grey.shade700,
+    );
+
     if (query.isEmpty) {
-      return Text(text);
+      return Text(
+        text,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: baseStyle,
+      );
     }
 
     final lowerText = text.toLowerCase();
@@ -516,11 +514,17 @@ class _QuranScreenState extends State<QuranScreen> {
     final index = lowerText.indexOf(lowerQuery);
 
     if (index == -1) {
-      return Text(text);
+      return Text(
+        text,
+        maxLines: maxLines,
+        overflow: overflow,
+        style: baseStyle,
+      );
     }
 
     return Text.rich(
       TextSpan(
+        style: baseStyle,
         children: [
           TextSpan(text: text.substring(0, index)),
           TextSpan(
@@ -528,11 +532,14 @@ class _QuranScreenState extends State<QuranScreen> {
             style: const TextStyle(
               backgroundColor: Colors.yellow,
               fontWeight: FontWeight.bold,
+              color: Colors.black,
             ),
           ),
           TextSpan(text: text.substring(index + query.length)),
         ],
       ),
+      maxLines: maxLines,
+      overflow: overflow,
     );
   }
 
@@ -540,8 +547,10 @@ class _QuranScreenState extends State<QuranScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            QuranReaderScreen(surahNumber: s.number, surahTitle: s.nameLatin),
+        builder: (_) => QuranReaderScreen(
+          surahNumber: s.number,
+          surahTitle: s.nameLatin,
+        ),
       ),
     );
   }
@@ -552,7 +561,7 @@ class _QuranScreenState extends State<QuranScreen> {
       MaterialPageRoute(
         builder: (_) => QuranReaderScreen(
           surahNumber: a.surahNumber,
-          surahTitle: 'Surat ${a.surahNumber}', // Idealnya ambil nama dari DB
+          surahTitle: 'Surat ${a.surahNumber}',
           initialAyah: a.ayahNumber,
         ),
       ),
