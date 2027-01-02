@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart'; // Ditambahkan untuk HapticFeedback
 import 'package:share_plus/share_plus.dart';
 import '../theme/app_theme.dart';
 
 class MoreScreen extends StatelessWidget {
   final VoidCallback onToggleTheme;
+  
   const MoreScreen({super.key, required this.onToggleTheme});
 
   @override
@@ -25,24 +27,47 @@ class MoreScreen extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.brightness_6, color: AppTheme.emerald),
             title: const Text('Mode Terang / Gelap'),
+            subtitle: const Text('Sesuaikan dengan kenyamanan mata'),
             onTap: onToggleTheme,
           ),
           ListTile(
             leading: const Icon(Icons.share, color: AppTheme.emerald),
             title: const Text('Bagikan Aplikasi'),
+            subtitle: const Text('Ajak keluarga mendapatkan pahala jariyah'),
             onTap: () => Share.share(
-              'Coba aplikasi Nur Qalbu – Al-Quran dan Jadwal Sholat Offline (id.nurqalbu.app)',
+              'Assalamu\'alaikum! Coba aplikasi Nur Qalbu – Al-Quran dan Jadwal Sholat Offline yang ringan dan praktis.\n\nUnduh di: id.nurqalbu.app',
+              subject: 'Rekomendasi Aplikasi Nur Qalbu',
             ),
           ),
-          const ListTile(
-            leading: Icon(Icons.privacy_tip_outlined, color: AppTheme.emerald),
-            title: Text('Kebijakan Privasi'),
-            subtitle: Text('Data ayat & jadwal disimpan lokal; lokasi hanya untuk waktu sholat.'),
+          ListTile(
+            leading: const Icon(Icons.privacy_tip_outlined, color: AppTheme.emerald),
+            title: const Text('Kebijakan Privasi'),
+            subtitle: const Text('Data disimpan lokal, lokasi hanya untuk jadwal sholat.'),
+            onTap: () {
+              // Opsional: Ganti dengan Navigator ke halaman Privacy Policy atau URL
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Halaman Kebijakan Privasi akan segera hadir.')),
+              );
+            },
           ),
-          const ListTile(
-            leading: Icon(Icons.info_outline, color: AppTheme.emerald),
-            title: Text('Tentang Nur Qalbu'),
-            subtitle: Text('Package: id.nurqalbu.app • Versi 1.0.0'),
+          ListTile(
+            leading: const Icon(Icons.info_outline, color: AppTheme.emerald),
+            title: const Text('Tentang Nur Qalbu'),
+            subtitle: const Text('Package: id.nurqalbu.app • Versi 1.0.0'),
+            onTap: () {
+              showAboutDialog(
+                context: context,
+                applicationName: 'Nur Qalbu',
+                applicationVersion: '1.0.0',
+                applicationLegalese: '© 2027 Nur Qalbu. Dibuat dengan ❤️ untuk Umat.',
+                children: const [
+                  SizedBox(height: 16),
+                  Text(
+                    'Aplikasi Al-Quran dan jadwal sholat yang berfokus pada privasi, offline-first, dan tanpa iklan yang mengganggu.',
+                  ),
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -61,15 +86,38 @@ class _TasbihScreenState extends State<TasbihScreen> {
   int _count = 0;
   int _target = 33;
 
+  void _incrementCount() {
+    setState(() {
+      _count++;
+      // Berikan getaran berbeda jika target tercapai
+      if (_count == _target) {
+        HapticFeedback.heavyImpact();
+      } else {
+        HapticFeedback.lightImpact();
+      }
+    });
+  }
+
+  void _resetCount() {
+    setState(() {
+      _count = 0;
+    });
+    HapticFeedback.mediumImpact();
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Cek apakah sudah mencapai target untuk perubahan visual opsional
+    final bool isTargetReached = _count >= _target && _count > 0;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Tasbih Digital'),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
-            onPressed: () => setState(() => _count = 0),
+            tooltip: 'Reset Hitungan',
+            onPressed: _resetCount,
           ),
         ],
       ),
@@ -84,32 +132,65 @@ class _TasbihScreenState extends State<TasbihScreen> {
                 ButtonSegment(value: 100, label: Text('100')),
               ],
               selected: {_target},
-              onSelectionChanged: (s) => setState(() => _target = s.first),
+              onSelectionChanged: (Set<int> selection) {
+                setState(() {
+                  _target = selection.first;
+                  // Opsional: reset count saat ganti target, atau biarkan saja
+                });
+              },
             ),
-            const SizedBox(height: 36),
-            InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => setState(() => _count++),
-              child: Container(
-                width: 190,
-                height: 190,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.emerald,
-                  border: Border.all(color: AppTheme.goldAccent, width: 4),
-                ),
-                alignment: Alignment.center,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      '$_count',
-                      style: const TextStyle(fontSize: 48, fontWeight: FontWeight.bold, color: Colors.white),
-                    ),
-                    Text('Target: $_target', style: const TextStyle(color: Colors.white70)),
-                  ],
+            const SizedBox(height: 48),
+            
+            // Menggunakan widget Ink agar efek ripple (splash) mengikuti bentuk lingkaran dengan sempurna
+            Ink(
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isTargetReached ? AppTheme.goldAccent : AppTheme.emerald,
+                border: Border.all(
+                  color: isTargetReached ? AppTheme.emerald : AppTheme.goldAccent, 
+                  width: 4,
                 ),
               ),
+              child: InkWell(
+                customBorder: const CircleBorder(),
+                onTap: _incrementCount,
+                child: SizedBox(
+                  width: 200,
+                  height: 200,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$_count',
+                        style: const TextStyle(
+                          fontSize: 56,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Target: $_target',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          color: Colors.white70,
+                        ),
+                      ),
+                      if (isTargetReached) ...[
+                        const SizedBox(height: 8),
+                        const Icon(Icons.check_circle, color: Colors.white, size: 28),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            
+            const SizedBox(height: 24),
+            TextButton.icon(
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Reset Hitungan'),
+              onPressed: _resetCount,
             ),
           ],
         ),
