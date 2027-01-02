@@ -43,11 +43,18 @@ class _HijriScreenState extends State<HijriScreen> {
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
-                  const Text('Hari Ini', style: TextStyle(color: Colors.grey)),
+                  const Text(
+                    'Hari Ini',
+                    style: TextStyle(color: Colors.grey),
+                  ),
                   const SizedBox(height: 6),
                   Text(
                     '${h.hDay} ${h.longMonthName} ${h.hYear} H',
-                    style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: AppTheme.emerald),
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.emerald,
+                    ),
                   ),
                   const SizedBox(height: 12),
                   const Text('Koreksi Tanggal (Offline)'),
@@ -70,7 +77,9 @@ class _HijriScreenState extends State<HijriScreen> {
             child: Padding(
               padding: EdgeInsets.all(14),
               child: Text(
-                'Catatan: Perhitungan kalender menggunakan algoritma lokal. Penetapan resmi awal bulan dapat berbeda sesuai rukyatul hilal dan keputusan pemerintah.',
+                'Catatan: Perhitungan kalender menggunakan algoritma lokal. '
+                'Penetapan resmi awal bulan dapat berbeda sesuai rukyatul hilal '
+                'dan keputusan pemerintah.',
                 style: TextStyle(fontSize: 12),
               ),
             ),
