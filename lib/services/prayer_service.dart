@@ -39,8 +39,9 @@ class PrayerService {
     params.fajrAngle = 20.0; // Standar Kemenag RI
     params.ishaAngle = 18.0; // Standar Kemenag RI
     params.madhab = madhab;
-    params.highLatitudeRule =
-        HighLatitudeRule.middleOfTheNight; // Fallback aman
+
+    // ✅ PERBAIKAN: middleOfTheNight → middle_of_the_night (snake_case)
+    params.highLatitudeRule = HighLatitudeRule.middle_of_the_night;
 
     final targetDate = date ?? DateTime.now();
     final dateComponents = DateComponents.from(targetDate);
@@ -56,9 +57,8 @@ class PrayerService {
       asr: _roundUpToNextMinute(rawTimes.asr),
       maghrib: _roundUpToNextMinute(rawTimes.maghrib),
       isha: _roundUpToNextMinute(rawTimes.isha),
-      imsak: _roundUpToNextMinute(
-        rawTimes.fajr,
-      ).subtract(Duration(minutes: imsakOffsetMinutes)),
+      imsak: _roundUpToNextMinute(rawTimes.fajr)
+          .subtract(Duration(minutes: imsakOffsetMinutes)),
     );
   }
 
