@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -8,9 +9,20 @@ import 'screens/main_shell.dart';
 import 'theme/app_theme.dart';
 import 'services/admob_service.dart';
 import 'services/notification_service.dart';
+import 'services/prefs_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Inisialisasi penyimpanan lokal sebelum halaman dibuka.
+  try {
+    await PrefsService.initialize();
+    debugPrint('Penyimpanan lokal berhasil diinisialisasi.');
+  } catch (error, stack) {
+    debugPrint('Gagal menginisialisasi penyimpanan lokal: $error');
+    debugPrintStack(stackTrace: stack);
+    rethrow;
+  }
 
   // Inisialisasi format tanggal Indonesia.
   try {
@@ -21,7 +33,7 @@ Future<void> main() async {
     debugPrintStack(stackTrace: stack);
   }
 
-  // Inisialisasi seluruh layanan sebelum runApp().
+  // Inisialisasi layanan aplikasi.
   await _initializeServices();
 
   runApp(const NurQalbuApp());
@@ -29,7 +41,7 @@ Future<void> main() async {
 
 /// Inisialisasi layanan aplikasi.
 Future<void> _initializeServices() async {
-  // Inisialisasi notifikasi.
+  // Notifikasi.
   try {
     await NotificationService.instance.init();
     debugPrint('Notifikasi berhasil diinisialisasi.');
@@ -38,7 +50,7 @@ Future<void> _initializeServices() async {
     debugPrintStack(stackTrace: stack);
   }
 
-  // Inisialisasi AdMob.
+  // Google AdMob.
   try {
     await AdMobService.initialize();
     debugPrint('AdMob berhasil diinisialisasi.');
@@ -75,8 +87,9 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
       setState(() {
         _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
       });
-    } catch (error) {
+    } catch (error, stack) {
       debugPrint('Gagal memuat preferensi tema: $error');
+      debugPrintStack(stackTrace: stack);
     }
   }
 
@@ -92,16 +105,14 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool('isDarkMode', newThemeMode == ThemeMode.dark);
-    } catch (error) {
+      await prefs.setBool(
+        'isDarkMode',
+        newThemeMode == ThemeMode.dark,
+      );
+    } catch (error, stack) {
       debugPrint('Gagal menyimpan preferensi tema: $error');
+      debugPrintStack(stackTrace: stack);
     }
-  }
-
-  @override
-  void dispose() {
-    AdMobService.dispose();
-    super.dispose();
   }
 
   @override
@@ -110,7 +121,6 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
       title: 'Nur Qalbu',
       debugShowCheckedModeBanner: false,
 
-      // Bahasa aplikasi.
       locale: const Locale('id', 'ID'),
 
       localizationsDelegates: const [
@@ -119,15 +129,18 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
 
-      supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],
+      supportedLocales: const [
+        Locale('id', 'ID'),
+        Locale('en', 'US'),
+      ],
 
-      // Tema aplikasi.
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
 
-      // Halaman utama.
-      home: MainShell(onToggleTheme: _toggleTheme),
+      home: MainShell(
+        onToggleTheme: _toggleTheme,
+      ),
     );
   }
 }
