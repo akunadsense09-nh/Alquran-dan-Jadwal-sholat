@@ -1,51 +1,37 @@
 import 'package:hijri/hijri_calendar.dart';
 
 class HijriService {
-  /// SANGAT PENTING: Inisialisasi pengaturan wilayah Hijriah.
-  /// Perbedaan wilayah (Saudi, Indonesia, Malaysia) bisa menggeser tanggal 1 hari.
-  static void initialize({String country = 'indonesia'}) {
-    // Set pengaturan default agar perhitungan sesuai dengan wilayah pengguna
-    HijriCalendar.setSetting(country: country);
+  /// Inisialisasi kalender Hijriah
+  static void init() {
+    // ✅ setLocal, BUKAN setSetting
+    HijriCalendar.setLocal('id');
   }
 
-  /// Mendapatkan tanggal Hijriah hari ini dengan opsi koreksi hari (+/-)
-  static HijriCalendar getToday({int correctionDays = 0}) {
-    final adjustedDate = DateTime.now().add(Duration(days: correctionDays));
-    return HijriCalendar.fromDate(adjustedDate);
+  /// Tanggal Hijriah hari ini dalam format lengkap
+  static String getTodayFormatted() {
+    final today = HijriCalendar.now();
+    // ✅ getDayName() & getLongMonthName(), BUKAN longDayName
+    return '${today.getDayName()}, ${today.hDay} ${today.getLongMonthName()} ${today.hYear} H';
   }
 
-  /// Mengkonversi DateTime (Masehi) ke Hijriah
-  static HijriCalendar fromGregorian(DateTime date, {int correctionDays = 0}) {
-    final adjustedDate = date.add(Duration(days: correctionDays));
-    return HijriCalendar.fromDate(adjustedDate);
-  }
-
-  /// Mengkonversi tanggal Hijriah ke DateTime (Masehi)
+  /// Konversi Hijriah ke Masehi
   static DateTime toGregorian(int hYear, int hMonth, int hDay) {
-    // PERBAIKAN: Pada package 'hijri', kita cukup set properti instance.
-    // Method konversi TIDAK membutuhkan parameter karena ia membaca dari
-    // properti instance (hYear, hMonth, hDay) yang sudah di-set.
-    final hDate = HijriCalendar()
-      ..hYear = hYear
-      ..hMonth = hMonth
-      ..hDay = hDay;
-
-    // Catatan: Gunakan `toGregorian()` (atau `hijriToGregorian()` tanpa argumen
-    // tergantung versi package yang Anda pakai). Jangan masukkan parameter lagi.
-    return hDate.toGregorian();
+    // ✅ hijriToGregorian(y, m, d), BUKAN toGregorian()
+    return HijriCalendar().hijriToGregorian(hYear, hMonth, hDay);
   }
 
-  /// [BONUS] Helper untuk memformat tanggal Hijriah agar siap ditampilkan di UI
-  static String formatHijri(HijriCalendar date, {bool showDayName = false}) {
-    final day = date.hDay;
-    final monthName = date.longMonthName; // Nama bulan penuh (misal: Ramadhan)
-    final year = date.hYear;
+  /// Konversi Masehi ke Hijriah
+  static HijriCalendar fromGregorian(DateTime date) {
+    return HijriCalendar.fromDate(date);
+  }
 
-    if (showDayName) {
-      final dayName = date.longDayName; // Nama hari (misal: Senin)
-      return '$dayName, $day $monthName $year H';
-    }
+  /// Mendapatkan nama hari panjang
+  static String getLongDayName(HijriCalendar hijriDate) {
+    return hijriDate.getDayName();
+  }
 
-    return '$day $monthName $year H';
+  /// Mendapatkan nama bulan panjang
+  static String getLongMonthName(HijriCalendar hijriDate) {
+    return hijriDate.getLongMonthName();
   }
 }
