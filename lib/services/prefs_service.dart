@@ -1,4 +1,3 @@
-
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/constants.dart';
 
@@ -30,8 +29,7 @@ class PrefsService {
     return instance;
   }
 
-  static Future<({double lat, double lng, String city})>
-      getLocation() async {
+  static Future<({double lat, double lng, String city})> getLocation() async {
     return (
       lat: _prefs.getDouble(_kLat) ?? AppConstants.defaultLat,
       lng: _prefs.getDouble(_kLng) ?? AppConstants.defaultLng,
@@ -39,11 +37,7 @@ class PrefsService {
     );
   }
 
-  static Future<void> setLocation(
-    double lat,
-    double lng,
-    String city,
-  ) async {
+  static Future<void> setLocation(double lat, double lng, String city) async {
     if (!lat.isFinite || lat < -90 || lat > 90) {
       throw ArgumentError.value(lat, 'lat');
     }
@@ -60,10 +54,7 @@ class PrefsService {
       _prefs.getInt(_kHijriCorr) ?? 0;
 
   static Future<void> setHijriCorrection(int value) async {
-    await _prefs.setInt(
-      _kHijriCorr,
-      value.clamp(-2, 2).toInt(),
-    );
+    await _prefs.setInt(_kHijriCorr, value.clamp(-2, 2).toInt());
   }
 
   static Future<double> getArabicFontSize() async =>
@@ -71,10 +62,7 @@ class PrefsService {
 
   static Future<void> setArabicFontSize(double size) async {
     if (!size.isFinite) return;
-    await _prefs.setDouble(
-      _kArabicSize,
-      size.clamp(16.0, 72.0).toDouble(),
-    );
+    await _prefs.setDouble(_kArabicSize, size.clamp(16.0, 72.0).toDouble());
   }
 
   static Future<double> getTranslationFontSize() async =>
@@ -82,10 +70,7 @@ class PrefsService {
 
   static Future<void> setTranslationFontSize(double size) async {
     if (!size.isFinite) return;
-    await _prefs.setDouble(
-      _kTransSize,
-      size.clamp(10.0, 36.0).toDouble(),
-    );
+    await _prefs.setDouble(_kTransSize, size.clamp(10.0, 36.0).toDouble());
   }
 
   static Future<({int surah, int ayah})?> getLastRead() async {
@@ -123,14 +108,11 @@ class PrefsService {
   static Future<({double lat, double lng, String city})> location() =>
       getLocation();
 
-  static Future<int> hijriCorrection() =>
-      getHijriCorrection();
+  static Future<int> hijriCorrection() => getHijriCorrection();
 
-  static Future<bool> hanafi() =>
-      isHanafiMadhab();
+  static Future<bool> hanafi() => isHanafiMadhab();
 
-  static Future<({int surah, int ayah})?> lastRead() =>
-      getLastRead();
+  static Future<({int surah, int ayah})?> lastRead() => getLastRead();
 
   static Future<void> setTranslatFontSize(double size) =>
       setTranslationFontSize(size);

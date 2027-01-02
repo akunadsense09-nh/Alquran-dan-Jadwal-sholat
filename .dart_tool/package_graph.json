@@ -168,6 +168,15 @@
       ]
     },
     {
+      "name": "intl",
+      "version": "0.20.3",
+      "dependencies": [
+        "clock",
+        "meta",
+        "path"
+      ]
+    },
+    {
       "name": "hijri",
       "version": "3.0.1",
       "dependencies": []
@@ -230,15 +239,6 @@
       "dependencies": [
         "flutter",
         "intl",
-        "path"
-      ]
-    },
-    {
-      "name": "intl",
-      "version": "0.20.3",
-      "dependencies": [
-        "clock",
-        "meta",
         "path"
       ]
     },

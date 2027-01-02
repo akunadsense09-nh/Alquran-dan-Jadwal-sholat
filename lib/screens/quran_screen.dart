@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -32,8 +31,7 @@ class _QuranScreenState extends State<QuranScreen> {
   Timer? _debounce;
   int _searchRequest = 0;
 
-  final TextEditingController _searchController =
-      TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
 
   @override
   void initState() {
@@ -100,12 +98,9 @@ class _QuranScreenState extends State<QuranScreen> {
   void _onSearchChanged(String value) {
     _debounce?.cancel();
 
-    _debounce = Timer(
-      const Duration(milliseconds: 300),
-      () {
-        _performSearch(value);
-      },
-    );
+    _debounce = Timer(const Duration(milliseconds: 300), () {
+      _performSearch(value);
+    });
   }
 
   Future<void> _performSearch(String value) async {
@@ -201,28 +196,24 @@ class _QuranScreenState extends State<QuranScreen> {
                       )
                     : null,
                 filled: true,
-                fillColor: Theme.of(context)
-                    .colorScheme
-                    .surfaceContainerHighest,
+                fillColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  vertical: 12,
-                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
           ),
         ),
       ),
       body: _loading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : _surahs.isEmpty
-              ? _buildEmptyDatabase()
-              : _buildContent(),
+          ? _buildEmptyDatabase()
+          : _buildContent(),
     );
   }
 
@@ -245,19 +236,14 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 16),
             const Text(
               'Database Belum Terisi',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
               'Pastikan file assets/data/quran_id.json tersedia '
               'dan sudah terdaftar di pubspec.yaml.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.grey.shade600,
-              ),
+              style: TextStyle(color: Colors.grey.shade600),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
@@ -279,7 +265,8 @@ class _QuranScreenState extends State<QuranScreen> {
     final hasSurahResults = _filteredSurahs.isNotEmpty;
     final hasAyahResults = _searchAyahs.isNotEmpty;
 
-    final noResults = _query.isNotEmpty &&
+    final noResults =
+        _query.isNotEmpty &&
         !hasSurahResults &&
         !hasAyahResults &&
         !_searchingAyahs;
@@ -296,18 +283,11 @@ class _QuranScreenState extends State<QuranScreen> {
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.menu_book,
-                    color: _emerald,
-                    size: 20,
-                  ),
+                  const Icon(Icons.menu_book, color: _emerald, size: 20),
                   const SizedBox(width: 8),
                   const Text(
                     'Surat',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -322,53 +302,36 @@ class _QuranScreenState extends State<QuranScreen> {
             ),
           ),
           SliverList(
-            delegate: SliverChildBuilderDelegate(
-              (context, index) {
-                return _buildSurahCard(
-                  _filteredSurahs[index],
-                );
-              },
-              childCount: _filteredSurahs.length,
-            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              return _buildSurahCard(_filteredSurahs[index]);
+            }, childCount: _filteredSurahs.length),
           ),
         ],
 
-        if (_query.isNotEmpty &&
-            (hasAyahResults || _searchingAyahs)) ...[
+        if (_query.isNotEmpty && (hasAyahResults || _searchingAyahs)) ...[
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Row(
                 children: [
-                  const Icon(
-                    Icons.format_quote,
-                    color: _emerald,
-                    size: 20,
-                  ),
+                  const Icon(Icons.format_quote, color: _emerald, size: 20),
                   const SizedBox(width: 8),
                   const Text(
                     'Kecocokan Ayat',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                   if (_searchingAyahs) ...[
                     const SizedBox(width: 12),
                     const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                      ),
+                      child: CircularProgressIndicator(strokeWidth: 2),
                     ),
                   ] else ...[
                     const SizedBox(width: 8),
                     Text(
                       '(${_searchAyahs.length})',
-                      style: TextStyle(
-                        color: Colors.grey.shade600,
-                      ),
+                      style: TextStyle(color: Colors.grey.shade600),
                     ),
                   ],
                 ],
@@ -380,27 +343,18 @@ class _QuranScreenState extends State<QuranScreen> {
             const SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.all(32),
-                child: Center(
-                  child: CircularProgressIndicator(),
-                ),
+                child: Center(child: CircularProgressIndicator()),
               ),
             )
           else
             SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  return _buildAyahCard(
-                    _searchAyahs[index],
-                  );
-                },
-                childCount: _searchAyahs.length,
-              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                return _buildAyahCard(_searchAyahs[index]);
+              }, childCount: _searchAyahs.length),
             ),
         ],
 
-        const SliverToBoxAdapter(
-          child: SizedBox(height: 16),
-        ),
+        const SliverToBoxAdapter(child: SizedBox(height: 16)),
       ],
     );
   }
@@ -416,26 +370,17 @@ class _QuranScreenState extends State<QuranScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(
-              Icons.search_off,
-              size: 80,
-              color: Colors.grey.shade400,
-            ),
+            Icon(Icons.search_off, size: 80, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             const Text(
               'Tidak Ditemukan',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.bold,
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             Text(
               'Coba kata kunci lain atau periksa ejaan.',
               textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Colors.grey.shade600,
-              ),
+              style: TextStyle(color: Colors.grey.shade600),
             ),
           ],
         ),
@@ -448,22 +393,14 @@ class _QuranScreenState extends State<QuranScreen> {
   // ==========================================
 
   Widget _buildSurahCard(SurahModel surah) {
-    final isLastRead =
-        _lastReadSurah == surah.number.toString();
+    final isLastRead = _lastReadSurah == surah.number.toString();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Card(
         elevation: 0,
-        color: Theme.of(context)
-            .colorScheme
-            .surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => _navigateToSurah(surah),
@@ -492,8 +429,7 @@ class _QuranScreenState extends State<QuranScreen> {
                 const SizedBox(width: 16),
                 Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                        CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
@@ -508,17 +444,13 @@ class _QuranScreenState extends State<QuranScreen> {
                           ),
                           if (isLastRead)
                             Container(
-                              padding:
-                                  const EdgeInsets.symmetric(
+                              padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: _goldAccent.withValues(
-                                  alpha: 0.2,
-                                ),
-                                borderRadius:
-                                    BorderRadius.circular(8),
+                                color: _goldAccent.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -579,18 +511,11 @@ class _QuranScreenState extends State<QuranScreen> {
 
   Widget _buildAyahCard(AyahModel ayah) {
     return Padding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 12,
-        vertical: 4,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       child: Card(
         elevation: 0,
-        color: Theme.of(context)
-            .colorScheme
-            .surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: () => _navigateToAyah(ayah),
@@ -697,23 +622,16 @@ class _QuranScreenState extends State<QuranScreen> {
       TextSpan(
         style: baseStyle,
         children: [
+          TextSpan(text: text.substring(0, index)),
           TextSpan(
-            text: text.substring(0, index),
-          ),
-          TextSpan(
-            text: text.substring(
-              index,
-              index + query.length,
-            ),
+            text: text.substring(index, index + query.length),
             style: const TextStyle(
               backgroundColor: Colors.yellow,
               fontWeight: FontWeight.bold,
               color: Colors.black,
             ),
           ),
-          TextSpan(
-            text: text.substring(index + query.length),
-          ),
+          TextSpan(text: text.substring(index + query.length)),
         ],
       ),
       maxLines: maxLines,

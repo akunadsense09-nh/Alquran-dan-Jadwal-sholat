@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -16,10 +15,7 @@ import 'quran_reader_screen.dart';
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
 
-  const HomeScreen({
-    super.key,
-    required this.onNavigate,
-  });
+  const HomeScreen({super.key, required this.onNavigate});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -101,9 +97,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final hanafi = await PrefsService.isHanafiMadhab();
       final lastRead = await PrefsService.getLastRead();
 
-      final adjustedDate = DateTime.now().add(
-        Duration(days: correction),
-      );
+      final adjustedDate = DateTime.now().add(Duration(days: correction));
 
       final hijri = HijriService.fromGregorian(adjustedDate);
 
@@ -212,18 +206,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final hours = difference.inHours.toString().padLeft(2, '0');
 
-    final minutes = (difference.inMinutes % 60)
-        .toString()
-        .padLeft(2, '0');
+    final minutes = (difference.inMinutes % 60).toString().padLeft(2, '0');
 
-    final seconds = (difference.inSeconds % 60)
-        .toString()
-        .padLeft(2, '0');
+    final seconds = (difference.inSeconds % 60).toString().padLeft(2, '0');
 
     final newCountdown = '$hours:$minutes:$seconds';
 
-    if (_countdown != newCountdown ||
-        _nextPrayerName != nextPrayer.key) {
+    if (_countdown != newCountdown || _nextPrayerName != nextPrayer.key) {
       setState(() {
         _nextPrayerName = nextPrayer!.key;
         _countdown = newCountdown;
@@ -238,10 +227,7 @@ class _HomeScreenState extends State<HomeScreen> {
   ({double lat, double lng}) _getCurrentLocationSync() {
     // Prayer countdown uses the location already loaded.
     // These values are updated when _loadData completes.
-    return (
-      lat: _cachedLatitude,
-      lng: _cachedLongitude,
-    );
+    return (lat: _cachedLatitude, lng: _cachedLongitude);
   }
 
   double _cachedLatitude = -6.2088;
@@ -268,10 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final masehi = DateFormat(
-      'EEEE, d MMMM y',
-      'id_ID',
-    ).format(DateTime.now());
+    final masehi = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
 
     return Scaffold(
       appBar: AppBar(
@@ -328,10 +311,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [
-            AppTheme.darkGreen,
-            AppTheme.green,
-          ],
+          colors: [AppTheme.darkGreen, AppTheme.green],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -349,19 +329,12 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.location_on,
-                color: Colors.white70,
-                size: 16,
-              ),
+              const Icon(Icons.location_on, color: Colors.white70, size: 16),
               const SizedBox(width: 4),
               Expanded(
                 child: Text(
                   _city,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -397,9 +370,7 @@ class _HomeScreenState extends State<HomeScreen> {
               fontSize: 36,
               fontWeight: FontWeight.bold,
               letterSpacing: 1.5,
-              fontFeatures: [
-                ui.FontFeature.tabularFigures(),
-              ],
+              fontFeatures: [ui.FontFeature.tabularFigures()],
             ),
           ),
 
@@ -425,43 +396,28 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _buildLastReadCard() {
     return Card(
       elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 8,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         leading: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: AppTheme.green.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(
-            Icons.bookmark,
-            color: AppTheme.green,
-          ),
+          child: const Icon(Icons.bookmark, color: AppTheme.green),
         ),
         title: const Text(
           'Terakhir Dibaca',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
           _lastRead != null
               ? 'Surat ${_lastRead!.surah}, Ayat ${_lastRead!.ayah}'
               : 'Belum ada penanda ayat',
-          style: const TextStyle(
-            color: Colors.grey,
-          ),
+          style: const TextStyle(color: Colors.grey),
         ),
-        trailing: const Icon(
-          Icons.chevron_right,
-          color: Colors.grey,
-        ),
+        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
         onTap: () {
           final lastRead = _lastRead;
 
@@ -550,26 +506,18 @@ class _QuickButton extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(16),
       child: Ink(
-        padding: const EdgeInsets.symmetric(
-          vertical: 16,
-          horizontal: 8,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
         decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color ??
+          color:
+              Theme.of(context).cardTheme.color ??
               Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: AppTheme.green.withValues(alpha: 0.2),
-          ),
+          border: Border.all(color: AppTheme.green.withValues(alpha: 0.2)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              icon,
-              color: AppTheme.green,
-              size: 28,
-            ),
+            Icon(icon, color: AppTheme.green, size: 28),
 
             const SizedBox(height: 8),
 

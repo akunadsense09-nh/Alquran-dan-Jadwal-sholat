@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -8,10 +7,7 @@ import '../theme/app_theme.dart';
 class MoreScreen extends StatelessWidget {
   final VoidCallback onToggleTheme;
 
-  const MoreScreen({
-    super.key,
-    required this.onToggleTheme,
-  });
+  const MoreScreen({super.key, required this.onToggleTheme});
 
   Future<void> _shareApp() async {
     await Share.share(
@@ -67,51 +63,34 @@ class MoreScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Lainnya'),
-      ),
+      appBar: AppBar(title: const Text('Lainnya')),
       body: ListView(
         children: [
           ListTile(
-            leading: const Icon(
-              Icons.fingerprint,
-              color: AppTheme.emerald,
-            ),
+            leading: const Icon(Icons.fingerprint, color: AppTheme.emerald),
             title: const Text('Tasbih Digital'),
             subtitle: const Text('Penghitung dzikir digital'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () {
               Navigator.push(
                 context,
-                MaterialPageRoute(
-                  builder: (_) => const TasbihScreen(),
-                ),
+                MaterialPageRoute(builder: (_) => const TasbihScreen()),
               );
             },
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(
-              Icons.brightness_6,
-              color: AppTheme.emerald,
-            ),
+            leading: const Icon(Icons.brightness_6, color: AppTheme.emerald),
             title: const Text('Mode Terang / Gelap'),
-            subtitle: const Text(
-              'Sesuaikan tampilan aplikasi',
-            ),
+            subtitle: const Text('Sesuaikan tampilan aplikasi'),
             trailing: const Icon(Icons.chevron_right),
             onTap: onToggleTheme,
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(
-              Icons.share,
-              color: AppTheme.emerald,
-            ),
+            leading: const Icon(Icons.share, color: AppTheme.emerald),
             title: const Text('Bagikan Aplikasi'),
-            subtitle: const Text(
-              'Bagikan Nur Qalbu kepada keluarga dan teman',
-            ),
+            subtitle: const Text('Bagikan Nur Qalbu kepada keluarga dan teman'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _shareApp,
           ),
@@ -122,18 +101,13 @@ class MoreScreen extends StatelessWidget {
               color: AppTheme.emerald,
             ),
             title: const Text('Kebijakan Privasi'),
-            subtitle: const Text(
-              'Informasi privasi dan penggunaan data',
-            ),
+            subtitle: const Text('Informasi privasi dan penggunaan data'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => _showPrivacyInfo(context),
           ),
           const Divider(height: 1),
           ListTile(
-            leading: const Icon(
-              Icons.info_outline,
-              color: AppTheme.emerald,
-            ),
+            leading: const Icon(Icons.info_outline, color: AppTheme.emerald),
             title: const Text('Tentang Nur Qalbu'),
             subtitle: const Text('Informasi aplikasi'),
             trailing: const Icon(Icons.chevron_right),
@@ -215,26 +189,14 @@ class _TasbihScreenState extends State<TasbihScreen> {
               children: [
                 const Text(
                   'Pilih Target Dzikir',
-                  style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 16),
                 SegmentedButton<int>(
                   segments: const [
-                    ButtonSegment<int>(
-                      value: 33,
-                      label: Text('33'),
-                    ),
-                    ButtonSegment<int>(
-                      value: 99,
-                      label: Text('99'),
-                    ),
-                    ButtonSegment<int>(
-                      value: 100,
-                      label: Text('100'),
-                    ),
+                    ButtonSegment<int>(value: 33, label: Text('33')),
+                    ButtonSegment<int>(value: 99, label: Text('99')),
+                    ButtonSegment<int>(value: 100, label: Text('100')),
                   ],
                   selected: {_target},
                   onSelectionChanged: (selection) {
@@ -306,9 +268,7 @@ class _TasbihScreenState extends State<TasbihScreen> {
                   'Sisa hitungan: ${(_target - _count).clamp(0, _target)}',
                   style: TextStyle(
                     fontSize: 16,
-                    color: isDark
-                        ? Colors.white70
-                        : Colors.black54,
+                    color: isDark ? Colors.white70 : Colors.black54,
                   ),
                 ),
                 const SizedBox(height: 20),

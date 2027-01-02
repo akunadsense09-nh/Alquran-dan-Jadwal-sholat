@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -105,10 +104,7 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
 
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(
-        'isDarkMode',
-        newThemeMode == ThemeMode.dark,
-      );
+      await prefs.setBool('isDarkMode', newThemeMode == ThemeMode.dark);
     } catch (error, stack) {
       debugPrint('Gagal menyimpan preferensi tema: $error');
       debugPrintStack(stackTrace: stack);
@@ -129,18 +125,13 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
 
-      supportedLocales: const [
-        Locale('id', 'ID'),
-        Locale('en', 'US'),
-      ],
+      supportedLocales: const [Locale('id', 'ID'), Locale('en', 'US')],
 
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
 
-      home: MainShell(
-        onToggleTheme: _toggleTheme,
-      ),
+      home: MainShell(onToggleTheme: _toggleTheme),
     );
   }
 }

@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:hijri/hijri_calendar.dart';
 
@@ -76,9 +75,7 @@ class _HijriScreenState extends State<HijriScreen> {
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Gagal menyimpan pengaturan koreksi.'),
-        ),
+        const SnackBar(content: Text('Gagal menyimpan pengaturan koreksi.')),
       );
     } finally {
       if (mounted) {
@@ -91,22 +88,14 @@ class _HijriScreenState extends State<HijriScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final adjustedDate = DateTime.now().add(
-      Duration(days: _correction),
-    );
+    final adjustedDate = DateTime.now().add(Duration(days: _correction));
 
-    final HijriCalendar hijriDate =
-        HijriService.fromGregorian(adjustedDate);
+    final HijriCalendar hijriDate = HijriService.fromGregorian(adjustedDate);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kalender Hijriyah'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Kalender Hijriyah'), centerTitle: true),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(),
-            )
+          ? const Center(child: CircularProgressIndicator())
           : ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(16),
@@ -128,21 +117,12 @@ class _HijriScreenState extends State<HijriScreen> {
   Widget _buildDateCard(HijriCalendar hijriDate) {
     return Card(
       elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
-        padding: const EdgeInsets.symmetric(
-          vertical: 28,
-          horizontal: 20,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 28, horizontal: 20),
         child: Column(
           children: [
-            const Icon(
-              Icons.calendar_month,
-              color: AppTheme.emerald,
-              size: 42,
-            ),
+            const Icon(Icons.calendar_month, color: AppTheme.emerald, size: 42),
             const SizedBox(height: 12),
             const Text(
               'Hari Ini',
@@ -168,10 +148,7 @@ class _HijriScreenState extends State<HijriScreen> {
             const SizedBox(height: 8),
             Text(
               'Koreksi: ${_correction > 0 ? '+' : ''}$_correction hari',
-              style: const TextStyle(
-                color: Colors.grey,
-                fontSize: 13,
-              ),
+              style: const TextStyle(color: Colors.grey, fontSize: 13),
             ),
           ],
         ),
@@ -186,9 +163,7 @@ class _HijriScreenState extends State<HijriScreen> {
   Widget _buildCorrectionCard() {
     return Card(
       elevation: 1,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -196,38 +171,22 @@ class _HijriScreenState extends State<HijriScreen> {
           children: [
             const Text(
               'Koreksi Tanggal Hijriyah',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 6),
             const Text(
               'Sesuaikan tanggal jika terdapat perbedaan '
               'dengan pengumuman resmi pemerintah.',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.grey,
-                height: 1.5,
-              ),
+              style: TextStyle(fontSize: 12, color: Colors.grey, height: 1.5),
             ),
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<int>(
                 segments: const [
-                  ButtonSegment<int>(
-                    value: -1,
-                    label: Text('-1 Hari'),
-                  ),
-                  ButtonSegment<int>(
-                    value: 0,
-                    label: Text('Standar'),
-                  ),
-                  ButtonSegment<int>(
-                    value: 1,
-                    label: Text('+1 Hari'),
-                  ),
+                  ButtonSegment<int>(value: -1, label: Text('-1 Hari')),
+                  ButtonSegment<int>(value: 0, label: Text('Standar')),
+                  ButtonSegment<int>(value: 1, label: Text('+1 Hari')),
                 ],
                 selected: {_correction},
                 onSelectionChanged: _saving
@@ -236,26 +195,22 @@ class _HijriScreenState extends State<HijriScreen> {
                         _setCorrection(selection.first);
                       },
                 style: ButtonStyle(
-                  foregroundColor:
-                      WidgetStateProperty.resolveWith<Color?>(
-                    (states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return AppTheme.emerald;
-                      }
-                      return null;
-                    },
-                  ),
-                  backgroundColor:
-                      WidgetStateProperty.resolveWith<Color?>(
-                    (states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return AppTheme.emerald.withValues(
-                          alpha: 0.12,
-                        );
-                      }
-                      return null;
-                    },
-                  ),
+                  foregroundColor: WidgetStateProperty.resolveWith<Color?>((
+                    states,
+                  ) {
+                    if (states.contains(WidgetState.selected)) {
+                      return AppTheme.emerald;
+                    }
+                    return null;
+                  }),
+                  backgroundColor: WidgetStateProperty.resolveWith<Color?>((
+                    states,
+                  ) {
+                    if (states.contains(WidgetState.selected)) {
+                      return AppTheme.emerald.withValues(alpha: 0.12);
+                    }
+                    return null;
+                  }),
                 ),
               ),
             ),
@@ -281,20 +236,14 @@ class _HijriScreenState extends State<HijriScreen> {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(
-          color: Colors.amber.shade700.withValues(alpha: 0.35),
-        ),
+        side: BorderSide(color: Colors.amber.shade700.withValues(alpha: 0.35)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              Icons.info_outline,
-              color: Colors.amber.shade800,
-              size: 22,
-            ),
+            Icon(Icons.info_outline, color: Colors.amber.shade800, size: 22),
             const SizedBox(width: 12),
             const Expanded(
               child: Text(
@@ -302,10 +251,7 @@ class _HijriScreenState extends State<HijriScreen> {
                 'Hasil perhitungan dapat berbeda dengan penetapan '
                 'awal bulan berdasarkan rukyatul hilal dan keputusan '
                 'pemerintah.',
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.5,
-                ),
+                style: TextStyle(fontSize: 12, height: 1.5),
               ),
             ),
           ],

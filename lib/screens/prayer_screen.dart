@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:adhan/adhan.dart';
@@ -87,13 +86,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
     setState(() => _loadingGps = true);
 
     try {
-      final serviceEnabled =
-          await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
-        _showMessage(
-          'GPS belum aktif. Aktifkan GPS untuk memperbarui lokasi.',
-        );
+        _showMessage('GPS belum aktif. Aktifkan GPS untuk memperbarui lokasi.');
         return;
       }
 
@@ -179,9 +175,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
       debugPrint('GPS error: $e');
       debugPrintStack(stackTrace: stackTrace);
 
-      _showMessage(
-        'Gagal mengambil lokasi. Lokasi tersimpan tetap digunakan.',
-      );
+      _showMessage('Gagal mengambil lokasi. Lokasi tersimpan tetap digunakan.');
     } finally {
       if (mounted) {
         setState(() => _loadingGps = false);
@@ -189,10 +183,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
     }
   }
 
-  void _showMessage(
-    String message, {
-    Color? backgroundColor,
-  }) {
+  void _showMessage(String message, {Color? backgroundColor}) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -205,9 +196,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
   }
 
   // Menghitung waktu sholat berikutnya, termasuk Subuh besok.
-  ({String name, DateTime time}) _getNextPrayer(
-    JadwalSholat times,
-  ) {
+  ({String name, DateTime time}) _getNextPrayer(JadwalSholat times) {
     final now = DateTime.now();
 
     final prayers = [
@@ -224,11 +213,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
       }
     }
 
-    final tomorrow = DateTime(
-      now.year,
-      now.month,
-      now.day + 1,
-    );
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
 
     final tomorrowTimes = PrayerService.getPrayerTimes(
       latitude: _latitude,
@@ -237,40 +222,27 @@ class _PrayerScreenState extends State<PrayerScreen> {
       madhab: _hanafi ? Madhab.hanafi : Madhab.shafi,
     );
 
-    return (
-      name: 'Subuh',
-      time: tomorrowTimes.fajr,
-    );
+    return (name: 'Subuh', time: tomorrowTimes.fajr);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final times = _times;
 
     if (times == null) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('Jadwal Sholat'),
-        ),
+        appBar: AppBar(title: const Text('Jadwal Sholat')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.schedule,
-                  size: 56,
-                  color: Colors.grey,
-                ),
+                const Icon(Icons.schedule, size: 56, color: Colors.grey),
                 const SizedBox(height: 16),
                 const Text(
                   'Jadwal sholat belum tersedia.',
@@ -373,11 +345,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 ),
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.place,
-                      color: AppTheme.emerald,
-                      size: 32,
-                    ),
+                    const Icon(Icons.place, color: AppTheme.emerald, size: 32),
                     const SizedBox(width: 16),
                     Expanded(
                       child: Column(
@@ -393,20 +361,14 @@ class _PrayerScreenState extends State<PrayerScreen> {
                           const SizedBox(height: 4),
                           const Text(
                             'Metode sudut Subuh 20° • Isya 18°',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey,
-                            ),
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                         ],
                       ),
                     ),
                     Column(
                       children: [
-                        const Text(
-                          'Hanafi',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        const Text('Hanafi', style: TextStyle(fontSize: 12)),
                         Switch(
                           value: _hanafi,
                           onChanged: (value) async {
@@ -421,9 +383,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
 
                               await _loadSaved();
                             } catch (e) {
-                              _showMessage(
-                                'Gagal mengubah mazhab: $e',
-                              );
+                              _showMessage('Gagal mengubah mazhab: $e');
                             }
                           },
                           activeColor: AppTheme.emerald,
@@ -445,17 +405,14 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   final index = entry.key;
                   final row = entry.value;
 
-                  final isNext = row.highlight &&
-                      row.name == nextPrayer.name;
+                  final isNext = row.highlight && row.name == nextPrayer.name;
 
                   return Column(
                     children: [
                       ListTile(
                         leading: Icon(
                           row.icon,
-                          color: isNext
-                              ? AppTheme.emerald
-                              : Colors.grey,
+                          color: isNext ? AppTheme.emerald : Colors.grey,
                           size: 28,
                         ),
                         title: Text(
@@ -464,9 +421,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                             fontWeight: isNext
                                 ? FontWeight.bold
                                 : FontWeight.w600,
-                            color: isNext
-                                ? AppTheme.emerald
-                                : null,
+                            color: isNext ? AppTheme.emerald : null,
                           ),
                         ),
                         trailing: Text(
@@ -476,9 +431,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                             fontWeight: isNext
                                 ? FontWeight.bold
                                 : FontWeight.w600,
-                            color: isNext
-                                ? AppTheme.emerald
-                                : null,
+                            color: isNext ? AppTheme.emerald : null,
                           ),
                         ),
                         tileColor: isNext
@@ -491,10 +444,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                             : null,
                       ),
                       if (index < rows.length - 1)
-                        const Divider(
-                          height: 1,
-                          indent: 72,
-                        ),
+                        const Divider(height: 1, indent: 72),
                     ],
                   );
                 }).toList(),
@@ -526,10 +476,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   if (nextPrayer.time.day != DateTime.now().day)
                     const Text(
                       'Jadwal untuk hari berikutnya',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey,
-                      ),
+                      style: TextStyle(fontSize: 12, color: Colors.grey),
                     ),
                 ],
               ),
@@ -541,10 +488,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
               child: Text(
                 'Metode perhitungan: sudut Subuh 20° dan Isya 18°',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.grey.shade500,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
               ),
             ),
           ],
