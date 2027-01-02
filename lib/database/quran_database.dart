@@ -72,18 +72,14 @@ class QuranDatabase {
         final surahNum = map['number'] as int;
         final ayahs = (map['ayahs'] as List<dynamic>? ?? []);
 
-        batch.insert(
-          'surahs',
-          {
-            'number': surahNum,
-            'name_arabic': map['nameArabic'] ?? '',
-            'name_latin': map['nameLatin'] ?? '',
-            'translation_id': map['translationId'] ?? '',
-            'ayah_count': map['ayahCount'] ?? ayahs.length,
-            'revelation_type': map['revelationType'] ?? '',
-          },
-          conflictAlgorithm: ConflictAlgorithm.replace,
-        );
+        batch.insert('surahs', {
+          'number': surahNum,
+          'name_arabic': map['nameArabic'] ?? '',
+          'name_latin': map['nameLatin'] ?? '',
+          'translation_id': map['translationId'] ?? '',
+          'ayah_count': map['ayahCount'] ?? ayahs.length,
+          'revelation_type': map['revelationType'] ?? '',
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
 
         for (final a in ayahs) {
           final aMap = a as Map<String, dynamic>;
@@ -142,10 +138,7 @@ class QuranDatabase {
     return rows.map(AyahModel.fromMap).toList();
   }
 
-  static Future<void> toggleBookmark(
-    int surahNumber,
-    int ayahNumber,
-  ) async {
+  static Future<void> toggleBookmark(int surahNumber, int ayahNumber) async {
     final db = await database;
     final existing = await db.query(
       'bookmarks',
@@ -169,8 +162,6 @@ class QuranDatabase {
   static Future<Set<String>> getBookmarkKeys() async {
     final db = await database;
     final rows = await db.query('bookmarks');
-    return rows
-        .map((r) => '${r['surah_number']}:${r['ayah_number']}')
-        .toSet();
+    return rows.map((r) => '${r['surah_number']}:${r['ayah_number']}').toSet();
   }
 }

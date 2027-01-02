@@ -50,7 +50,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
 
   Future<void> _load({bool scrollToInitial = true}) async {
     setState(() => _loading = true);
-    
+
     try {
       final results = await Future.wait([
         QuranDatabase.getAyahsBySurah(_surahNumber),
@@ -86,9 +86,9 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _loading = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memuat surat: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Gagal memuat surat: $e')));
     }
   }
 
@@ -96,13 +96,13 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
     // Ambil nama surat asli dari database
     final surahName = await QuranDatabase.getSurahName(targetNumber);
     if (!mounted) return;
-    
+
     setState(() {
       _surahNumber = targetNumber;
       _surahTitle = surahName ?? 'Surat $targetNumber';
     });
     await _load(scrollToInitial: false);
-    
+
     // Scroll ke atas setelah ganti surat
     if (_scrollController.hasClients) {
       _scrollController.animateTo(
@@ -130,7 +130,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Huruf Arab', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Huruf Arab',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               Slider(
                 value: _arabicSize,
                 min: 20,
@@ -145,7 +148,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                 },
               ),
               const SizedBox(height: 16),
-              const Text('Terjemahan', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text(
+                'Terjemahan',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
               Slider(
                 value: _transSize,
                 min: 12,
@@ -185,12 +191,15 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
       padding: const EdgeInsets.all(16),
       margin: const EdgeInsets.symmetric(vertical: 4),
       decoration: BoxDecoration(
-        color: isHighlighted 
-            ? AppTheme.emerald.withValues(alpha: 0.08) 
+        color: isHighlighted
+            ? AppTheme.emerald.withValues(alpha: 0.08)
             : Theme.of(context).cardColor,
         borderRadius: BorderRadius.circular(12),
-        border: isHighlighted 
-            ? Border.all(color: AppTheme.emerald.withValues(alpha: 0.3), width: 1.5)
+        border: isHighlighted
+            ? Border.all(
+                color: AppTheme.emerald.withValues(alpha: 0.3),
+                width: 1.5,
+              )
             : null,
         boxShadow: [
           BoxShadow(
@@ -208,7 +217,10 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: AppTheme.emerald.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
@@ -242,11 +254,16 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                     tooltip: 'Tandai terakhir dibaca',
                     onPressed: () async {
                       HapticFeedback.lightImpact();
-                      await PrefsService.setLastRead(_surahNumber, a.ayahNumber);
+                      await PrefsService.setLastRead(
+                        _surahNumber,
+                        a.ayahNumber,
+                      );
                       if (!mounted) return;
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('Ditandai: $_surahTitle ayat ${a.ayahNumber}'),
+                          content: Text(
+                            'Ditandai: $_surahTitle ayat ${a.ayahNumber}',
+                          ),
                           behavior: SnackBarBehavior.floating,
                           backgroundColor: AppTheme.emerald,
                         ),
@@ -263,7 +280,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       HapticFeedback.lightImpact();
                       Clipboard.setData(
                         ClipboardData(
-                          text: '${a.textArabic}\n\n${a.translationId}\n(QS. $_surahTitle: ${a.ayahNumber})',
+                          text:
+                              '${a.textArabic}\n\n${a.translationId}\n(QS. $_surahTitle: ${a.ayahNumber})',
                         ),
                       );
                       if (!mounted) return;
@@ -282,7 +300,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          
+
           // Teks Arab
           Text(
             a.textArabic,
@@ -294,7 +312,7 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
               fontWeight: FontWeight.w500,
             ),
           ),
-          
+
           // Terjemahan (bisa di-toggle)
           if (_showTranslation) ...[
             const SizedBox(height: 12),
@@ -321,9 +339,14 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
         title: Text('$_surahTitle ($_surahNumber)'),
         actions: [
           IconButton(
-            icon: Icon(_showTranslation ? Icons.translate : Icons.translate_outlined),
-            tooltip: _showTranslation ? 'Sembunyikan terjemahan' : 'Tampilkan terjemahan',
-            onPressed: () => setState(() => _showTranslation = !_showTranslation),
+            icon: Icon(
+              _showTranslation ? Icons.translate : Icons.translate_outlined,
+            ),
+            tooltip: _showTranslation
+                ? 'Sembunyikan terjemahan'
+                : 'Tampilkan terjemahan',
+            onPressed: () =>
+                setState(() => _showTranslation = !_showTranslation),
           ),
           IconButton(
             icon: const Icon(Icons.text_format_outlined),
@@ -341,13 +364,17 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                     controller: _scrollController,
                     padding: const EdgeInsets.all(16),
                     itemCount: _ayahs.length,
-                    itemBuilder: (context, index) => _buildAyahItem(_ayahs[index], index),
+                    itemBuilder: (context, index) =>
+                        _buildAyahItem(_ayahs[index], index),
                   ),
                 ),
-                
+
                 // Footer navigasi
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
                   decoration: BoxDecoration(
                     color: Theme.of(context).cardColor,
                     boxShadow: [
@@ -362,8 +389,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
-                          onPressed: _surahNumber > 1 
-                              ? () => _navigateToSurah(_surahNumber - 1) 
+                          onPressed: _surahNumber > 1
+                              ? () => _navigateToSurah(_surahNumber - 1)
                               : null,
                           icon: const Icon(Icons.chevron_left),
                           label: const Text('Sebelumnya'),
@@ -376,8 +403,8 @@ class _QuranReaderScreenState extends State<QuranReaderScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: ElevatedButton.icon(
-                          onPressed: _surahNumber < 114 
-                              ? () => _navigateToSurah(_surahNumber + 1) 
+                          onPressed: _surahNumber < 114
+                              ? () => _navigateToSurah(_surahNumber + 1)
                               : null,
                           icon: const Icon(Icons.chevron_right),
                           label: const Text('Berikutnya'),

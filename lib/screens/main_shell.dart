@@ -7,7 +7,7 @@ import 'more_screen.dart';
 
 class MainShell extends StatefulWidget {
   final VoidCallback onToggleTheme;
-  
+
   const MainShell({super.key, required this.onToggleTheme});
 
   @override

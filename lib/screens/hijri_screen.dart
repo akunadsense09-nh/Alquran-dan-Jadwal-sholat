@@ -54,10 +54,7 @@ class _HijriScreenState extends State<HijriScreen> {
     final h = HijriService.getToday(correctionDays: _correction);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Kalender Hijriyah'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Kalender Hijriyah'), centerTitle: true),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -126,10 +123,7 @@ class _HijriScreenState extends State<HijriScreen> {
           children: [
             const Text(
               'Koreksi Tanggal (Offline)',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-              ),
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
             const Text(
@@ -148,22 +142,22 @@ class _HijriScreenState extends State<HijriScreen> {
                 selected: {_correction},
                 onSelectionChanged: (s) => _setCorrection(s.first),
                 style: ButtonStyle(
-                  backgroundColor: WidgetStateProperty.resolveWith<Color?>(
-                    (Set<WidgetState> states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return AppTheme.emerald.withOpacity(0.1);
-                      }
-                      return null;
-                    },
-                  ),
-                  foregroundColor: WidgetStateProperty.resolveWith<Color?>(
-                    (Set<WidgetState> states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return AppTheme.emerald;
-                      }
-                      return null;
-                    },
-                  ),
+                  backgroundColor: WidgetStateProperty.resolveWith<Color?>((
+                    Set<WidgetState> states,
+                  ) {
+                    if (states.contains(WidgetState.selected)) {
+                      return AppTheme.emerald.withOpacity(0.1);
+                    }
+                    return null;
+                  }),
+                  foregroundColor: WidgetStateProperty.resolveWith<Color?>((
+                    Set<WidgetState> states,
+                  ) {
+                    if (states.contains(WidgetState.selected)) {
+                      return AppTheme.emerald;
+                    }
+                    return null;
+                  }),
                 ),
               ),
             ),

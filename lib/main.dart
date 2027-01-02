@@ -63,8 +63,9 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
 
   // 4. Simpan preferensi tema saat diubah
   Future<void> _toggleTheme() async {
-    final newThemeMode =
-        _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+    final newThemeMode = _themeMode == ThemeMode.dark
+        ? ThemeMode.light
+        : ThemeMode.dark;
 
     setState(() {
       _themeMode = newThemeMode;

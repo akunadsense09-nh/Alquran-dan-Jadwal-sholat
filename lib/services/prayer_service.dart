@@ -33,13 +33,14 @@ class PrayerService {
     int imsakOffsetMinutes = 10, // Default 10 menit sebelum Subuh
   }) {
     final coordinates = Coordinates(latitude, longitude);
-    
+
     // 1. Gunakan Karachi sebagai base (paling stabil untuk khatulistiwa), lalu override
     final params = CalculationMethod.karachi.getParameters();
-    params.fajrAngle = 20.0;   // Standar Kemenag RI
-    params.ishaAngle = 18.0;   // Standar Kemenag RI
+    params.fajrAngle = 20.0; // Standar Kemenag RI
+    params.ishaAngle = 18.0; // Standar Kemenag RI
     params.madhab = madhab;
-    params.highLatitudeRule = HighLatitudeRule.middleOfTheNight; // Fallback aman
+    params.highLatitudeRule =
+        HighLatitudeRule.middleOfTheNight; // Fallback aman
 
     final targetDate = date ?? DateTime.now();
     final dateComponents = DateComponents.from(targetDate);
@@ -55,15 +56,23 @@ class PrayerService {
       asr: _roundUpToNextMinute(rawTimes.asr),
       maghrib: _roundUpToNextMinute(rawTimes.maghrib),
       isha: _roundUpToNextMinute(rawTimes.isha),
-      imsak: _roundUpToNextMinute(rawTimes.fajr).subtract(Duration(minutes: imsakOffsetMinutes)),
+      imsak: _roundUpToNextMinute(
+        rawTimes.fajr,
+      ).subtract(Duration(minutes: imsakOffsetMinutes)),
     );
   }
 
   /// Helper untuk membulatkan waktu ke atas (ceil) ke menit terdekat.
-  /// Contoh: 04:15:01 menjadi 04:16:00. 
+  /// Contoh: 04:15:01 menjadi 04:16:00.
   /// Ini MENCEGAH notifikasi muncul sebelum waktu sholat sebenarnya tiba.
   static DateTime _roundUpToNextMinute(DateTime time) {
-    final rounded = DateTime(time.year, time.month, time.day, time.hour, time.minute);
+    final rounded = DateTime(
+      time.year,
+      time.month,
+      time.day,
+      time.hour,
+      time.minute,
+    );
     if (time.isAfter(rounded)) {
       return rounded.add(const Duration(minutes: 1));
     }

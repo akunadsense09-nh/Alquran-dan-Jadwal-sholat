@@ -14,10 +14,12 @@ class NotificationService {
     // 1. Inisialisasi Timezone (WAJIB untuk zonedSchedule)
     tzData.initializeTimeZones();
     // Set lokasi default (sesuaikan dengan lokasi pengguna jika dinamis)
-    tz.setLocalLocation(tz.getLocation('Asia/Jakarta')); 
+    tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
 
     // 2. Pengaturan Inisialisasi Notifikasi (Android & iOS)
-    const androidSettings = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidSettings = AndroidInitializationSettings(
+      '@mipmap/ic_launcher',
+    );
     const iosSettings = IOSInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
@@ -37,17 +39,17 @@ class NotificationService {
     );
 
     // 3. Request Permission (Android 13+ & iOS)
-    final androidImpl = _plugin.resolvePlatformSpecificImplementation<
-        AndroidFlutterLocalNotificationsPlugin>();
+    final androidImpl = _plugin
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
     await androidImpl?.requestNotificationsPermission();
 
-    final iosImpl = _plugin.resolvePlatformSpecificImplementation<
-        IOSFlutterLocalNotificationsPlugin>();
-    await iosImpl?.requestPermissions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    final iosImpl = _plugin
+        .resolvePlatformSpecificImplementation<
+          IOSFlutterLocalNotificationsPlugin
+        >();
+    await iosImpl?.requestPermissions(alert: true, badge: true, sound: true);
 
     // 4. Buat Notification Channel secara eksplisit (Best Practice Android)
     const channel = AndroidNotificationChannel(
@@ -65,7 +67,7 @@ class NotificationService {
 
     final loc = await PrefsService.getLocation();
     final hanafi = await PrefsService.isHanafiMadhab();
-    
+
     final times = PrayerService.getPrayerTimes(
       latitude: loc.lat,
       longitude: loc.lng,
@@ -88,9 +90,12 @@ class NotificationService {
       importance: Importance.high,
       priority: Priority.high,
     );
-    
+
     const iosDetails = IOSNotificationDetails();
-    const details = NotificationDetails(android: androidDetails, iOS: iosDetails);
+    const details = NotificationDetails(
+      android: androidDetails,
+      iOS: iosDetails,
+    );
 
     bool hasScheduled = false;
 
@@ -121,7 +126,8 @@ class NotificationService {
       final tomorrowTimes = PrayerService.getPrayerTimes(
         latitude: loc.lat,
         longitude: loc.lng,
-        date: tomorrow, // Catatan: Pastikan PrayerService Anda menerima parameter `date`
+        date:
+            tomorrow, // Catatan: Pastikan PrayerService Anda menerima parameter `date`
         madhab: hanafi ? Madhab.hanafi : Madhab.shafi,
       );
 

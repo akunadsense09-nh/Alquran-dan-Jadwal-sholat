@@ -5,7 +5,7 @@ import '../theme/app_theme.dart';
 
 class MoreScreen extends StatelessWidget {
   final VoidCallback onToggleTheme;
-  
+
   const MoreScreen({super.key, required this.onToggleTheme});
 
   @override
@@ -40,13 +40,20 @@ class MoreScreen extends StatelessWidget {
             ),
           ),
           ListTile(
-            leading: const Icon(Icons.privacy_tip_outlined, color: AppTheme.emerald),
+            leading: const Icon(
+              Icons.privacy_tip_outlined,
+              color: AppTheme.emerald,
+            ),
             title: const Text('Kebijakan Privasi'),
-            subtitle: const Text('Data disimpan lokal, lokasi hanya untuk jadwal sholat.'),
+            subtitle: const Text(
+              'Data disimpan lokal, lokasi hanya untuk jadwal sholat.',
+            ),
             onTap: () {
               // Opsional: Ganti dengan Navigator ke halaman Privacy Policy atau URL
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Halaman Kebijakan Privasi akan segera hadir.')),
+                const SnackBar(
+                  content: Text('Halaman Kebijakan Privasi akan segera hadir.'),
+                ),
               );
             },
           ),
@@ -59,7 +66,8 @@ class MoreScreen extends StatelessWidget {
                 context: context,
                 applicationName: 'Nur Qalbu',
                 applicationVersion: '1.0.0',
-                applicationLegalese: '© 2027 Nur Qalbu. Dibuat dengan ❤️ untuk Umat.',
+                applicationLegalese:
+                    '© 2027 Nur Qalbu. Dibuat dengan ❤️ untuk Umat.',
                 children: const [
                   SizedBox(height: 16),
                   Text(
@@ -140,14 +148,16 @@ class _TasbihScreenState extends State<TasbihScreen> {
               },
             ),
             const SizedBox(height: 48),
-            
+
             // Menggunakan widget Ink agar efek ripple (splash) mengikuti bentuk lingkaran dengan sempurna
             Ink(
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: isTargetReached ? AppTheme.goldAccent : AppTheme.emerald,
                 border: Border.all(
-                  color: isTargetReached ? AppTheme.emerald : AppTheme.goldAccent, 
+                  color: isTargetReached
+                      ? AppTheme.emerald
+                      : AppTheme.goldAccent,
                   width: 4,
                 ),
               ),
@@ -178,14 +188,18 @@ class _TasbihScreenState extends State<TasbihScreen> {
                       ),
                       if (isTargetReached) ...[
                         const SizedBox(height: 8),
-                        const Icon(Icons.check_circle, color: Colors.white, size: 28),
+                        const Icon(
+                          Icons.check_circle,
+                          color: Colors.white,
+                          size: 28,
+                        ),
                       ],
                     ],
                   ),
                 ),
               ),
             ),
-            
+
             const SizedBox(height: 24),
             TextButton.icon(
               icon: const Icon(Icons.restart_alt),

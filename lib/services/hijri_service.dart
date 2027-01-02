@@ -5,7 +5,7 @@ class HijriService {
   /// Perbedaan wilayah (Saudi, Indonesia, Malaysia) bisa menggeser tanggal 1 hari.
   static void initialize({String country = 'indonesia'}) {
     // Set pengaturan default agar perhitungan sesuai dengan wilayah pengguna
-    HijriCalendar.setSetting(country: country); 
+    HijriCalendar.setSetting(country: country);
   }
 
   /// Mendapatkan tanggal Hijriah hari ini dengan opsi koreksi hari (+/-)
@@ -23,16 +23,16 @@ class HijriService {
   /// Mengkonversi tanggal Hijriah ke DateTime (Masehi)
   static DateTime toGregorian(int hYear, int hMonth, int hDay) {
     // PERBAIKAN: Pada package 'hijri', kita cukup set properti instance.
-    // Method konversi TIDAK membutuhkan parameter karena ia membaca dari 
+    // Method konversi TIDAK membutuhkan parameter karena ia membaca dari
     // properti instance (hYear, hMonth, hDay) yang sudah di-set.
     final hDate = HijriCalendar()
       ..hYear = hYear
       ..hMonth = hMonth
       ..hDay = hDay;
-      
-    // Catatan: Gunakan `toGregorian()` (atau `hijriToGregorian()` tanpa argumen 
+
+    // Catatan: Gunakan `toGregorian()` (atau `hijriToGregorian()` tanpa argumen
     // tergantung versi package yang Anda pakai). Jangan masukkan parameter lagi.
-    return hDate.toGregorian(); 
+    return hDate.toGregorian();
   }
 
   /// [BONUS] Helper untuk memformat tanggal Hijriah agar siap ditampilkan di UI
@@ -45,7 +45,7 @@ class HijriService {
       final dayName = date.longDayName; // Nama hari (misal: Senin)
       return '$dayName, $day $monthName $year H';
     }
-    
+
     return '$day $monthName $year H';
   }
 }

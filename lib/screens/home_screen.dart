@@ -7,7 +7,7 @@ import '../services/hijri_service.dart'; // Ditambahkan untuk tanggal hijriah ya
 import '../services/prayer_service.dart';
 import '../services/prefs_service.dart';
 import '../theme/app_theme.dart';
-import 'quran_reader_screen.dart'; 
+import 'quran_reader_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
@@ -21,10 +21,10 @@ class _HomeScreenState extends State<HomeScreen> {
   String _city = 'Memuat...';
   String _hijriText = '';
   ({int surah, int ayah})? _lastRead;
-  
+
   BannerAd? _bannerAd;
   Timer? _ticker;
-  
+
   String _countdown = '--:--:--';
   String _nextPrayerName = '-';
   PrayerTimes? _prayerTimes; // Disimpan di state agar bisa diakses oleh Timer
@@ -33,7 +33,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadData();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _updateCountdown());
+    _ticker = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _updateCountdown(),
+    );
     _initBanner();
   }
 
@@ -43,14 +46,14 @@ class _HomeScreenState extends State<HomeScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
     }
-    
+
     if (!mounted) return;
     final ad = AdMobService.createBannerAd();
     if (!mounted) {
       ad?.dispose();
       return;
     }
-    
+
     setState(() => _bannerAd = ad);
   }
 
@@ -67,10 +70,10 @@ class _HomeScreenState extends State<HomeScreen> {
       final corr = await PrefsService.hijriCorrection();
       final hanafi = await PrefsService.hanafi();
       final lastRead = await PrefsService.lastRead();
-      
+
       // PERBAIKAN: Gunakan HijriService agar tanggal & nama bulan Hijriah akurat
       final h = HijriService.getToday(correctionDays: corr);
-      
+
       final times = PrayerService.calculate(
         lat: loc.lat,
         lng: loc.lng,
@@ -84,7 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _hijriText = '${h.hDay} ${h.longMonthName} ${h.hYear} H';
         _prayerTimes = times; // Simpan untuk perhitungan countdown
       });
-      
+
       // Panggil update countdown segera setelah data tersedia
       _updateCountdown();
     } catch (e) {
@@ -102,7 +105,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _updateCountdown() {
     final times = _prayerTimes;
     if (times == null) return; // Tunggu sampai _prayerTimes terisi
-    
+
     final now = DateTime.now();
     final next = times.nextPrayer();
     DateTime? target = times.timeForPrayer(next);
@@ -115,7 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final diff = target.difference(now);
     final safe = diff.isNegative ? Duration.zero : diff;
-    
+
     final hh = safe.inHours.toString().padLeft(2, '0');
     final mm = (safe.inMinutes % 60).toString().padLeft(2, '0');
     final ss = (safe.inSeconds % 60).toString().padLeft(2, '0');
@@ -130,13 +133,20 @@ class _HomeScreenState extends State<HomeScreen> {
 
   String _prayerLabel(Prayer p) {
     switch (p) {
-      case Prayer.fajr: return 'Subuh';
-      case Prayer.sunrise: return 'Terbit';
-      case Prayer.dhuhr: return 'Dzuhur';
-      case Prayer.asr: return 'Ashar';
-      case Prayer.maghrib: return 'Maghrib';
-      case Prayer.isha: return 'Isya';
-      default: return 'Subuh';
+      case Prayer.fajr:
+        return 'Subuh';
+      case Prayer.sunrise:
+        return 'Terbit';
+      case Prayer.dhuhr:
+        return 'Dzuhur';
+      case Prayer.asr:
+        return 'Ashar';
+      case Prayer.maghrib:
+        return 'Maghrib';
+      case Prayer.isha:
+        return 'Isya';
+      default:
+        return 'Subuh';
     }
   }
 
@@ -145,10 +155,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final masehi = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Nur Qalbu'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Nur Qalbu'), centerTitle: true),
       body: RefreshIndicator(
         onRefresh: _loadData,
         child: ListView(
@@ -216,8 +223,8 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(
             'Menuju $_nextPrayerName',
             style: const TextStyle(
-              color: Colors.white, 
-              fontSize: 15, 
+              color: Colors.white,
+              fontSize: 15,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -230,15 +237,15 @@ class _HomeScreenState extends State<HomeScreen> {
               fontWeight: FontWeight.bold,
               letterSpacing: 1.5,
               // Mencegah angka bergeser kiri-kanan saat detik berubah
-              fontFeatures: [FontFeature.tabularFigures()], 
+              fontFeatures: [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(height: 12),
           Text(
             '$_hijriText  •  $masehi',
             style: const TextStyle(
-              color: Color(0xFFFDE68A), 
-              fontSize: 12, 
+              color: Color(0xFFFDE68A),
+              fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -327,7 +334,7 @@ class _QuickButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
-  
+
   const _QuickButton({
     required this.icon,
     required this.label,
@@ -345,7 +352,7 @@ class _QuickButton extends StatelessWidget {
           color: Theme.of(context).cardTheme.color ?? Colors.white,
           borderRadius: BorderRadius.circular(16),
           // Menggunakan withOpacity agar kompatibel dengan semua versi Flutter
-          border: Border.all(color: AppTheme.green.withOpacity(0.2)), 
+          border: Border.all(color: AppTheme.green.withOpacity(0.2)),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -356,8 +363,8 @@ class _QuickButton extends StatelessWidget {
               label,
               textAlign: TextAlign.center,
               style: const TextStyle(
-                fontSize: 12, 
-                fontWeight: FontWeight.w600, 
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
                 color: Colors.black87,
               ),
             ),
