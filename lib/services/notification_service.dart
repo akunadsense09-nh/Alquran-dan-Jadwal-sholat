@@ -1,4 +1,3 @@
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -13,8 +12,7 @@ class NotificationService {
     tz_data.initializeTimeZones();
     tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
 
-    const androidInit =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
 
     const iosInit = DarwinInitializationSettings(
       requestAlertPermission: true,
@@ -32,27 +30,27 @@ class NotificationService {
     // Meminta izin notifikasi Android 13+
     await _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
+          AndroidFlutterLocalNotificationsPlugin
+        >()
         ?.requestNotificationsPermission();
   }
 
   /// Detail notifikasi Android
   static const AndroidNotificationDetails androidDetails =
       AndroidNotificationDetails(
-    'prayer_channel',
-    'Pengingat Sholat',
-    channelDescription: 'Notifikasi jadwal sholat harian',
-    importance: Importance.max,
-    priority: Priority.high,
-    showWhen: false,
-  );
+        'prayer_channel',
+        'Pengingat Sholat',
+        channelDescription: 'Notifikasi jadwal sholat harian',
+        importance: Importance.max,
+        priority: Priority.high,
+        showWhen: false,
+      );
 
   /// Detail notifikasi iOS
   static const DarwinNotificationDetails iosDetails =
       DarwinNotificationDetails();
 
-  static const NotificationDetails notificationDetails =
-      NotificationDetails(
+  static const NotificationDetails notificationDetails = NotificationDetails(
     android: androidDetails,
     iOS: iosDetails,
   );
@@ -108,17 +106,8 @@ class NotificationService {
   }
 
   /// Tampilkan notifikasi langsung
-  Future<void> showNotification(
-    int id,
-    String title,
-    String body,
-  ) async {
-    await _plugin.show(
-      id,
-      title,
-      body,
-      notificationDetails,
-    );
+  Future<void> showNotification(int id, String title, String body) async {
+    await _plugin.show(id, title, body, notificationDetails);
   }
 
   /// Periksa notifikasi yang masih terjadwal

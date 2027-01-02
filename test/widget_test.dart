@@ -34,9 +34,7 @@ void main() {
 
   testWidgets('MaterialApp dasar dapat di-render', (WidgetTester tester) async {
     await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: Text('Nur Qalbu')),
-      ),
+      const MaterialApp(home: Scaffold(body: Text('Nur Qalbu'))),
     );
 
     expect(find.text('Nur Qalbu'), findsOneWidget);

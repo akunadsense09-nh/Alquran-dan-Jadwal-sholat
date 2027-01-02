@@ -57,8 +57,9 @@ class PrayerService {
       asr: _roundUpToNextMinute(rawTimes.asr),
       maghrib: _roundUpToNextMinute(rawTimes.maghrib),
       isha: _roundUpToNextMinute(rawTimes.isha),
-      imsak: _roundUpToNextMinute(rawTimes.fajr)
-          .subtract(Duration(minutes: imsakOffsetMinutes)),
+      imsak: _roundUpToNextMinute(
+        rawTimes.fajr,
+      ).subtract(Duration(minutes: imsakOffsetMinutes)),
     );
   }
 

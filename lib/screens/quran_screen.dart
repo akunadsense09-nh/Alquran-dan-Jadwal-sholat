@@ -133,8 +133,9 @@ class _QuranScreenState extends State<QuranScreen> {
                       )
                     : null,
                 filled: true,
-                fillColor:
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
+                fillColor: Theme.of(
+                  context,
+                ).colorScheme.surfaceContainerHighest,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
@@ -148,8 +149,8 @@ class _QuranScreenState extends State<QuranScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _surahs.isEmpty
-              ? _buildEmptyDatabase()
-              : _buildContent(),
+          ? _buildEmptyDatabase()
+          : _buildContent(),
     );
   }
 
@@ -160,7 +161,11 @@ class _QuranScreenState extends State<QuranScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.cloud_off_outlined, size: 80, color: Colors.grey.shade400),
+            Icon(
+              Icons.cloud_off_outlined,
+              size: 80,
+              color: Colors.grey.shade400,
+            ),
             const SizedBox(height: 16),
             const Text(
               'Database Belum Terisi',
@@ -181,7 +186,8 @@ class _QuranScreenState extends State<QuranScreen> {
   Widget _buildContent() {
     final hasSurahResults = _filteredSurahs.isNotEmpty;
     final hasAyahResults = _searchAyahs.isNotEmpty;
-    final noResults = _query.isNotEmpty &&
+    final noResults =
+        _query.isNotEmpty &&
         !hasSurahResults &&
         !hasAyahResults &&
         !_searchingAyahs;
@@ -372,7 +378,11 @@ class _QuranScreenState extends State<QuranScreen> {
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.bookmark, size: 12, color: _goldAccent),
+                                  Icon(
+                                    Icons.bookmark,
+                                    size: 12,
+                                    color: _goldAccent,
+                                  ),
                                   SizedBox(width: 4),
                                   Text(
                                     'Terakhir',
@@ -390,7 +400,10 @@ class _QuranScreenState extends State<QuranScreen> {
                       const SizedBox(height: 4),
                       Text(
                         '${s.translationId} • ${s.ayahCount} ayat • ${s.revelationType}',
-                        style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey.shade600,
+                        ),
                       ),
                     ],
                   ),
@@ -432,7 +445,10 @@ class _QuranScreenState extends State<QuranScreen> {
               children: [
                 // Header: Surat:Ayat
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
                   decoration: BoxDecoration(
                     color: _emerald.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
@@ -547,10 +563,8 @@ class _QuranScreenState extends State<QuranScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => QuranReaderScreen(
-          surahNumber: s.number,
-          surahTitle: s.nameLatin,
-        ),
+        builder: (_) =>
+            QuranReaderScreen(surahNumber: s.number, surahTitle: s.nameLatin),
       ),
     );
   }
