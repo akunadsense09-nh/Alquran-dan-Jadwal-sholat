@@ -1,3 +1,4 @@
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -11,49 +12,66 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   bool _initialized = false;
+  Future<void>? _initializing;
 
   static const String _channelId = 'prayer_channel';
   static const String _channelName = 'Pengingat Sholat';
   static const String _channelDescription =
       'Notifikasi pengingat jadwal sholat harian';
 
-  /// Detail notifikasi Android.
   static const AndroidNotificationDetails androidDetails =
       AndroidNotificationDetails(
-        _channelId,
-        _channelName,
-        channelDescription: _channelDescription,
-        importance: Importance.max,
-        priority: Priority.high,
-        showWhen: true,
-        enableVibration: true,
-        playSound: true,
-      );
+    _channelId,
+    _channelName,
+    channelDescription: _channelDescription,
+    importance: Importance.max,
+    priority: Priority.high,
+    showWhen: true,
+    enableVibration: true,
+    playSound: true,
+  );
 
-  /// Detail notifikasi iOS.
-  static const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
+  static const DarwinNotificationDetails iosDetails =
+      DarwinNotificationDetails(
     presentAlert: true,
     presentBadge: true,
     presentSound: true,
   );
 
-  /// Detail notifikasi semua platform.
-  static const NotificationDetails notificationDetails = NotificationDetails(
+  static const NotificationDetails notificationDetails =
+      NotificationDetails(
     android: androidDetails,
     iOS: iosDetails,
   );
 
-  /// Inisialisasi notifikasi.
+  /// Inisialisasi database zona waktu dan plugin notifikasi.
   Future<void> init() async {
     if (_initialized) return;
 
-    // Inisialisasi database timezone.
+    // Hindari inisialisasi ganda ketika dipanggil bersamaan.
+    if (_initializing != null) {
+      await _initializing;
+      return;
+    }
+
+    _initializing = _initializeInternal();
+
+    try {
+      await _initializing;
+    } finally {
+      _initializing = null;
+    }
+  }
+
+  Future<void> _initializeInternal() async {
     tz_data.initializeTimeZones();
 
-    // Zona waktu Indonesia bagian barat.
+    // Default Indonesia Barat (WIB).
+    // Ubah menggunakan setTimeZone() jika diperlukan.
     tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
 
-    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
+    const androidInit =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
 
     const iosInit = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -61,40 +79,57 @@ class NotificationService {
       requestSoundPermission: false,
     );
 
-    const initSettings = InitializationSettings(
+    const settings = InitializationSettings(
       android: androidInit,
       iOS: iosInit,
     );
 
-    await _plugin.initialize(initSettings);
+    await _plugin.initialize(settings);
 
-    // Meminta izin notifikasi Android 13+.
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
+            AndroidFlutterLocalNotificationsPlugin>();
 
     await androidPlugin?.requestNotificationsPermission();
 
-    // Meminta izin notifikasi iOS.
     final iosPlugin = _plugin
         .resolvePlatformSpecificImplementation<
-          IOSFlutterLocalNotificationsPlugin
-        >();
+            IOSFlutterLocalNotificationsPlugin>();
 
-    await iosPlugin?.requestPermissions(alert: true, badge: true, sound: true);
+    await iosPlugin?.requestPermissions(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
 
     _initialized = true;
   }
 
-  /// Pastikan service sudah diinisialisasi.
+  /// Mengatur zona waktu sebelum menjadwalkan notifikasi.
+  ///
+  /// WIB  : Asia/Jakarta
+  /// WITA : Asia/Makassar
+  /// WIT  : Asia/Jayapura
+  Future<void> setTimeZone(String timeZoneName) async {
+    await _ensureInitialized();
+
+    try {
+      final location = tz.getLocation(timeZoneName);
+      tz.setLocalLocation(location);
+    } catch (_) {
+      throw ArgumentError(
+        'Zona waktu tidak dikenal: $timeZoneName',
+      );
+    }
+  }
+
   Future<void> _ensureInitialized() async {
     if (!_initialized) {
       await init();
     }
   }
 
-  /// Jadwalkan notifikasi harian.
+  /// Menjadwalkan notifikasi berulang setiap hari.
   Future<void> scheduleDaily(
     int id,
     String title,
@@ -123,7 +158,6 @@ class NotificationService {
       minute,
     );
 
-    // Jika waktu hari ini sudah lewat, mulai besok.
     if (!scheduled.isAfter(now)) {
       scheduled = scheduled.add(const Duration(days: 1));
     }
@@ -139,53 +173,69 @@ class NotificationService {
     );
   }
 
-  /// Tampilkan notifikasi langsung.
-  Future<void> showNotification(int id, String title, String body) async {
+  /// Menampilkan notifikasi langsung.
+  Future<void> showNotification(
+    int id,
+    String title,
+    String body,
+  ) async {
     await _ensureInitialized();
 
     if (id < 0) {
       throw ArgumentError('ID notifikasi tidak boleh negatif.');
     }
 
-    await _plugin.show(id, title, body, notificationDetails);
+    await _plugin.show(
+      id,
+      title,
+      body,
+      notificationDetails,
+    );
   }
 
-  /// Batalkan satu notifikasi.
+  /// Membatalkan satu notifikasi.
   Future<void> cancelNotification(int id) async {
     await _ensureInitialized();
+
+    if (id < 0) {
+      throw ArgumentError('ID notifikasi tidak boleh negatif.');
+    }
+
     await _plugin.cancel(id);
   }
 
-  /// Batalkan seluruh notifikasi.
+  /// Membatalkan semua notifikasi.
   Future<void> cancelAllNotifications() async {
     await _ensureInitialized();
     await _plugin.cancelAll();
   }
 
-  /// Ambil daftar notifikasi yang masih terjadwal.
-  Future<List<PendingNotificationRequest>> getPendingNotifications() async {
+  /// Mengambil daftar notifikasi yang masih terjadwal.
+  Future<List<PendingNotificationRequest>>
+      getPendingNotifications() async {
     await _ensureInitialized();
     return _plugin.pendingNotificationRequests();
   }
 
-  /// Periksa apakah notifikasi tertentu masih terjadwal.
+  /// Memeriksa apakah notifikasi masih terjadwal.
   Future<bool> isNotificationScheduled(int id) async {
     final pending = await getPendingNotifications();
 
-    return pending.any((notification) => notification.id == id);
+    return pending.any(
+      (notification) => notification.id == id,
+    );
   }
 
-  /// Batalkan semua notifikasi pengingat sholat.
-  ///
-  /// Gunakan ID khusus pengingat sholat agar tidak membatalkan
-  /// notifikasi fitur aplikasi lainnya.
+  /// Membatalkan notifikasi pengingat sholat saja.
   Future<void> cancelPrayerNotifications(
     List<int> prayerNotificationIds,
   ) async {
     await _ensureInitialized();
 
     for (final id in prayerNotificationIds) {
-      await _plugin.cancel(id);
+      if (id >= 0) {
+        await _plugin.cancel(id);
+      }
     }
   }
 }
