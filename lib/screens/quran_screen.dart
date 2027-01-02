@@ -1,11 +1,13 @@
+
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../database/quran_database.dart';
 import '../models/quran_models.dart';
 import '../services/prefs_service.dart';
 import 'quran_reader_screen.dart';
 
-// ✅ WARNA LOKAL — pengganti AppTheme.emerald & AppTheme.goldAccent yang belum ada
 const Color _emerald = Color(0xFF50C878);
 const Color _goldAccent = Color(0xFFFFD700);
 
@@ -20,13 +22,18 @@ class _QuranScreenState extends State<QuranScreen> {
   List<SurahModel> _surahs = [];
   List<SurahModel> _filteredSurahs = [];
   List<AyahModel> _searchAyahs = [];
+
   bool _loading = true;
   bool _searchingAyahs = false;
+
   String _query = '';
   String? _lastReadSurah;
 
   Timer? _debounce;
-  final TextEditingController _searchController = TextEditingController();
+  int _searchRequest = 0;
+
+  final TextEditingController _searchController =
+      TextEditingController();
 
   @override
   void initState() {
@@ -41,44 +48,75 @@ class _QuranScreenState extends State<QuranScreen> {
     super.dispose();
   }
 
+  // ==========================================
+  // LOAD DATA
+  // ==========================================
+
   Future<void> _loadData() async {
-    final results = await Future.wait([
-      QuranDatabase.getAllSurahs(),
-      PrefsService.getLastRead(),
-    ]);
+    if (mounted) {
+      setState(() {
+        _loading = true;
+      });
+    }
 
-    if (!mounted) return;
+    try {
+      final surahs = await QuranDatabase.getAllSurahs();
+      final lastRead = await PrefsService.getLastRead();
 
-    final surahs = results[0] as List<SurahModel>;
-    final lastRead = results[1] as (int, int)?;
+      if (!mounted) return;
 
-    setState(() {
-      _surahs = surahs;
-      _filteredSurahs = surahs;
-      _loading = false;
-      _lastReadSurah = lastRead != null ? lastRead.$1.toString() : null;
-    });
+      setState(() {
+        _surahs = surahs;
+        _filteredSurahs = surahs;
+
+        // getLastRead() menggunakan named record.
+        _lastReadSurah = lastRead?.surah.toString();
+
+        _loading = false;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('QuranScreen load error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted) return;
+
+      setState(() {
+        _loading = false;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memuat database Al-Quran.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
+
+  // ==========================================
+  // SEARCH
+  // ==========================================
 
   void _onSearchChanged(String value) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () {
-      _performSearch(value);
-    });
+
+    _debounce = Timer(
+      const Duration(milliseconds: 300),
+      () {
+        _performSearch(value);
+      },
+    );
   }
 
   Future<void> _performSearch(String value) async {
     final q = value.trim().toLowerCase();
+    final requestId = ++_searchRequest;
 
     if (!mounted) return;
 
-    setState(() {
-      _query = q;
-      _searchingAyahs = q.isNotEmpty;
-    });
-
     if (q.isEmpty) {
       setState(() {
+        _query = '';
         _filteredSurahs = _surahs;
         _searchAyahs = [];
         _searchingAyahs = false;
@@ -86,30 +124,60 @@ class _QuranScreenState extends State<QuranScreen> {
       return;
     }
 
-    // Filter surat
-    final surahMatches = _surahs.where((s) {
-      return s.nameLatin.toLowerCase().contains(q) ||
-          s.translationId.toLowerCase().contains(q) ||
-          s.nameArabic.contains(q) ||
-          s.number.toString() == q;
+    setState(() {
+      _query = q;
+      _searchingAyahs = true;
+      _searchAyahs = [];
+    });
+
+    final surahMatches = _surahs.where((surah) {
+      return surah.nameLatin.toLowerCase().contains(q) ||
+          surah.translationId.toLowerCase().contains(q) ||
+          surah.nameArabic.contains(q) ||
+          surah.number.toString() == q;
     }).toList();
 
-    // Cari ayat di database
-    final ayahMatches = await QuranDatabase.searchAyahs(q);
+    try {
+      final ayahMatches = await QuranDatabase.searchAyahs(q);
 
-    if (!mounted) return;
+      if (!mounted || requestId != _searchRequest) return;
+
+      setState(() {
+        _filteredSurahs = surahMatches;
+        _searchAyahs = ayahMatches;
+        _searchingAyahs = false;
+      });
+    } catch (e, stackTrace) {
+      debugPrint('Quran search error: $e');
+      debugPrintStack(stackTrace: stackTrace);
+
+      if (!mounted || requestId != _searchRequest) return;
+
+      setState(() {
+        _filteredSurahs = surahMatches;
+        _searchAyahs = [];
+        _searchingAyahs = false;
+      });
+    }
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _searchRequest++;
+
+    _searchController.clear();
 
     setState(() {
-      _filteredSurahs = surahMatches;
-      _searchAyahs = ayahMatches;
+      _query = '';
+      _filteredSurahs = _surahs;
+      _searchAyahs = [];
       _searchingAyahs = false;
     });
   }
 
-  void _clearSearch() {
-    _searchController.clear();
-    _performSearch('');
-  }
+  // ==========================================
+  // BUILD
+  // ==========================================
 
   @override
   Widget build(BuildContext context) {
@@ -133,26 +201,34 @@ class _QuranScreenState extends State<QuranScreen> {
                       )
                     : null,
                 filled: true,
-                fillColor: Theme.of(
-                  context,
-                ).colorScheme.surfaceContainerHighest,
+                fillColor: Theme.of(context)
+                    .colorScheme
+                    .surfaceContainerHighest,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(12),
                   borderSide: BorderSide.none,
                 ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
+                contentPadding: const EdgeInsets.symmetric(
+                  vertical: 12,
+                ),
               ),
             ),
           ),
         ),
       ),
       body: _loading
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(
+              child: CircularProgressIndicator(),
+            )
           : _surahs.isEmpty
-          ? _buildEmptyDatabase()
-          : _buildContent(),
+              ? _buildEmptyDatabase()
+              : _buildContent(),
     );
   }
+
+  // ==========================================
+  // DATABASE KOSONG
+  // ==========================================
 
   Widget _buildEmptyDatabase() {
     return Center(
@@ -169,13 +245,25 @@ class _QuranScreenState extends State<QuranScreen> {
             const SizedBox(height: 16),
             const Text(
               'Database Belum Terisi',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Pastikan file assets/data/quran_id.json tersedia, lalu pasang ulang aplikasi.',
+              'Pastikan file assets/data/quran_id.json tersedia '
+              'dan sudah terdaftar di pubspec.yaml.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600),
+              style: TextStyle(
+                color: Colors.grey.shade600,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Coba Lagi'),
             ),
           ],
         ),
@@ -183,11 +271,15 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
+  // ==========================================
+  // CONTENT
+  // ==========================================
+
   Widget _buildContent() {
     final hasSurahResults = _filteredSurahs.isNotEmpty;
     final hasAyahResults = _searchAyahs.isNotEmpty;
-    final noResults =
-        _query.isNotEmpty &&
+
+    final noResults = _query.isNotEmpty &&
         !hasSurahResults &&
         !hasAyahResults &&
         !_searchingAyahs;
@@ -198,19 +290,24 @@ class _QuranScreenState extends State<QuranScreen> {
 
     return CustomScrollView(
       slivers: [
-        // Section Surat
         if (hasSurahResults) ...[
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
               child: Row(
                 children: [
-                  // ✅ const valid karena _emerald adalah top-level const
-                  const Icon(Icons.menu_book, color: _emerald, size: 20),
+                  const Icon(
+                    Icons.menu_book,
+                    color: _emerald,
+                    size: 20,
+                  ),
                   const SizedBox(width: 8),
                   const Text(
                     'Surat',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   const SizedBox(width: 4),
                   Text(
@@ -226,66 +323,91 @@ class _QuranScreenState extends State<QuranScreen> {
           ),
           SliverList(
             delegate: SliverChildBuilderDelegate(
-              (context, index) => _buildSurahCard(_filteredSurahs[index]),
+              (context, index) {
+                return _buildSurahCard(
+                  _filteredSurahs[index],
+                );
+              },
               childCount: _filteredSurahs.length,
             ),
           ),
         ],
 
-        // Section Ayat (hanya muncul saat ada query)
-        if (_query.isNotEmpty && (hasAyahResults || _searchingAyahs)) ...[
+        if (_query.isNotEmpty &&
+            (hasAyahResults || _searchingAyahs)) ...[
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
               child: Row(
                 children: [
-                  const Icon(Icons.format_quote, color: _emerald, size: 20),
+                  const Icon(
+                    Icons.format_quote,
+                    color: _emerald,
+                    size: 20,
+                  ),
                   const SizedBox(width: 8),
                   const Text(
                     'Kecocokan Ayat',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                   if (_searchingAyahs) ...[
                     const SizedBox(width: 12),
                     const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                      ),
                     ),
                   ] else ...[
                     const SizedBox(width: 8),
                     Text(
                       '(${_searchAyahs.length})',
-                      style: TextStyle(color: Colors.grey.shade600),
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                      ),
                     ),
                   ],
                 ],
               ),
             ),
           ),
+
           if (_searchingAyahs)
             const SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.all(32),
-                child: Center(child: CircularProgressIndicator()),
+                child: Center(
+                  child: CircularProgressIndicator(),
+                ),
               ),
             )
           else
             SliverList(
               delegate: SliverChildBuilderDelegate(
-                (context, index) => _buildAyahCard(_searchAyahs[index]),
+                (context, index) {
+                  return _buildAyahCard(
+                    _searchAyahs[index],
+                  );
+                },
                 childCount: _searchAyahs.length,
               ),
             ),
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
         ],
 
-        // Spacing bawah
-        if (!hasSurahResults && !hasAyahResults && !_searchingAyahs)
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
+        const SliverToBoxAdapter(
+          child: SizedBox(height: 16),
+        ),
       ],
     );
   }
+
+  // ==========================================
+  // NO RESULTS
+  // ==========================================
 
   Widget _buildNoResults() {
     return Center(
@@ -294,17 +416,26 @@ class _QuranScreenState extends State<QuranScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.search_off, size: 80, color: Colors.grey.shade400),
+            Icon(
+              Icons.search_off,
+              size: 80,
+              color: Colors.grey.shade400,
+            ),
             const SizedBox(height: 16),
             const Text(
               'Tidak Ditemukan',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
             ),
             const SizedBox(height: 8),
             Text(
               'Coba kata kunci lain atau periksa ejaan.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey.shade600),
+              style: TextStyle(
+                color: Colors.grey.shade600,
+              ),
             ),
           ],
         ),
@@ -312,23 +443,34 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
-  Widget _buildSurahCard(SurahModel s) {
-    final isLastRead = _lastReadSurah == s.number.toString();
+  // ==========================================
+  // SURAH CARD
+  // ==========================================
+
+  Widget _buildSurahCard(SurahModel surah) {
+    final isLastRead =
+        _lastReadSurah == surah.number.toString();
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 4,
+      ),
       child: Card(
         elevation: 0,
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        color: Theme.of(context)
+            .colorScheme
+            .surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => _navigateToSurah(s),
+          onTap: () => _navigateToSurah(surah),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                // Nomor surat dengan dekorasi islami
                 Stack(
                   alignment: Alignment.center,
                   children: [
@@ -338,7 +480,7 @@ class _QuranScreenState extends State<QuranScreen> {
                       color: _emerald.withValues(alpha: 0.2),
                     ),
                     Text(
-                      '${s.number}',
+                      '${surah.number}',
                       style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.bold,
@@ -348,17 +490,16 @@ class _QuranScreenState extends State<QuranScreen> {
                   ],
                 ),
                 const SizedBox(width: 16),
-
-                // Info surat
                 Expanded(
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment:
+                        CrossAxisAlignment.start,
                     children: [
                       Row(
                         children: [
                           Expanded(
                             child: Text(
-                              s.nameLatin,
+                              surah.nameLatin,
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -367,13 +508,17 @@ class _QuranScreenState extends State<QuranScreen> {
                           ),
                           if (isLastRead)
                             Container(
-                              padding: const EdgeInsets.symmetric(
+                              padding:
+                                  const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 2,
                               ),
                               decoration: BoxDecoration(
-                                color: _goldAccent.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(8),
+                                color: _goldAccent.withValues(
+                                  alpha: 0.2,
+                                ),
+                                borderRadius:
+                                    BorderRadius.circular(8),
                               ),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
@@ -399,7 +544,9 @@ class _QuranScreenState extends State<QuranScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${s.translationId} • ${s.ayahCount} ayat • ${s.revelationType}',
+                        '${surah.translationId} • '
+                        '${surah.ayahCount} ayat • '
+                        '${surah.revelationType}',
                         style: TextStyle(
                           fontSize: 12,
                           color: Colors.grey.shade600,
@@ -409,10 +556,8 @@ class _QuranScreenState extends State<QuranScreen> {
                   ),
                 ),
                 const SizedBox(width: 12),
-
-                // Nama Arab
                 Text(
-                  s.nameArabic,
+                  surah.nameArabic,
                   style: const TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w600,
@@ -428,22 +573,32 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
-  Widget _buildAyahCard(AyahModel a) {
+  // ==========================================
+  // AYAH CARD
+  // ==========================================
+
+  Widget _buildAyahCard(AyahModel ayah) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 12,
+        vertical: 4,
+      ),
       child: Card(
         elevation: 0,
-        color: Theme.of(context).colorScheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        color: Theme.of(context)
+            .colorScheme
+            .surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         child: InkWell(
           borderRadius: BorderRadius.circular(12),
-          onTap: () => _navigateToAyah(a),
+          onTap: () => _navigateToAyah(ayah),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header: Surat:Ayat
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -454,7 +609,8 @@ class _QuranScreenState extends State<QuranScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
-                    'QS. ${a.surahNumber}:${a.ayahNumber} • Juz ${a.juz}',
+                    'QS. ${ayah.surahNumber}:'
+                    '${ayah.ayahNumber} • Juz ${ayah.juz}',
                     style: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -463,10 +619,8 @@ class _QuranScreenState extends State<QuranScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-
-                // Teks Arab (truncated)
                 Text(
-                  _truncateText(a.textArabic, 100),
+                  _truncateText(ayah.textArabic, 100),
                   textAlign: TextAlign.right,
                   textDirection: TextDirection.rtl,
                   maxLines: 3,
@@ -479,11 +633,8 @@ class _QuranScreenState extends State<QuranScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-
-                // ✅ PERBAIKAN: _highlightQuery sekarang return Text widget yang sudah styled
-                // Sebelumnya: Text(_highlightQuery(...)) → ERROR karena _highlightQuery return Widget, bukan String
                 _highlightQuery(
-                  a.translationId,
+                  ayah.translationId,
                   _query,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -497,12 +648,15 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
+  // ==========================================
+  // HIGHLIGHT SEARCH
+  // ==========================================
+
   String _truncateText(String text, int maxLength) {
     if (text.length <= maxLength) return text;
     return '${text.substring(0, maxLength)}...';
   }
 
-  // ✅ PERBAIKAN: return Text widget (bukan String), terima parameter styling
   Widget _highlightQuery(
     String text,
     String query, {
@@ -527,6 +681,7 @@ class _QuranScreenState extends State<QuranScreen> {
 
     final lowerText = text.toLowerCase();
     final lowerQuery = query.toLowerCase();
+
     final index = lowerText.indexOf(lowerQuery);
 
     if (index == -1) {
@@ -542,16 +697,23 @@ class _QuranScreenState extends State<QuranScreen> {
       TextSpan(
         style: baseStyle,
         children: [
-          TextSpan(text: text.substring(0, index)),
           TextSpan(
-            text: text.substring(index, index + query.length),
+            text: text.substring(0, index),
+          ),
+          TextSpan(
+            text: text.substring(
+              index,
+              index + query.length,
+            ),
             style: const TextStyle(
               backgroundColor: Colors.yellow,
               fontWeight: FontWeight.bold,
               color: Colors.black,
             ),
           ),
-          TextSpan(text: text.substring(index + query.length)),
+          TextSpan(
+            text: text.substring(index + query.length),
+          ),
         ],
       ),
       maxLines: maxLines,
@@ -559,24 +721,30 @@ class _QuranScreenState extends State<QuranScreen> {
     );
   }
 
-  void _navigateToSurah(SurahModel s) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) =>
-            QuranReaderScreen(surahNumber: s.number, surahTitle: s.nameLatin),
-      ),
-    );
-  }
+  // ==========================================
+  // NAVIGATION
+  // ==========================================
 
-  void _navigateToAyah(AyahModel a) {
+  void _navigateToSurah(SurahModel surah) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => QuranReaderScreen(
-          surahNumber: a.surahNumber,
-          surahTitle: 'Surat ${a.surahNumber}',
-          initialAyah: a.ayahNumber,
+          surahNumber: surah.number,
+          surahTitle: surah.nameLatin,
+        ),
+      ),
+    );
+  }
+
+  void _navigateToAyah(AyahModel ayah) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuranReaderScreen(
+          surahNumber: ayah.surahNumber,
+          surahTitle: 'Surat ${ayah.surahNumber}',
+          initialAyah: ayah.ayahNumber,
         ),
       ),
     );
