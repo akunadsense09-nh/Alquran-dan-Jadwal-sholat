@@ -1,38 +1,51 @@
-import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'screens/main_shell.dart';
 import 'theme/app_theme.dart';
 import 'services/admob_service.dart';
+import 'services/notification_service.dart';
 
 Future<void> main() async {
-  // Pastikan binding diinisialisasi sebelum pemanggilan async
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Inisialisasi format tanggal Indonesia.
   try {
     await initializeDateFormatting('id_ID', null);
     Intl.defaultLocale = 'id_ID';
   } catch (error, stack) {
-    debugPrint('⚠️ Inisialisasi locale gagal: $error');
+    debugPrint('Inisialisasi locale gagal: $error');
     debugPrintStack(stackTrace: stack);
   }
 
-  // Inisialisasi layanan dengan penanganan error yang aman
+  // Inisialisasi seluruh layanan sebelum runApp().
   await _initializeServices();
 
   runApp(const NurQalbuApp());
 }
 
+/// Inisialisasi layanan aplikasi.
 Future<void> _initializeServices() async {
+  // Inisialisasi notifikasi.
+  try {
+    await NotificationService.instance.init();
+    debugPrint('Notifikasi berhasil diinisialisasi.');
+  } catch (error, stack) {
+    debugPrint('Gagal menginisialisasi notifikasi: $error');
+    debugPrintStack(stackTrace: stack);
+  }
+
+  // Inisialisasi AdMob.
   try {
     await AdMobService.initialize();
-    debugPrint('✅ Layanan AdMob berhasil diinisialisasi.');
-  } catch (e) {
-    debugPrint('❌ Gagal menginisialisasi AdMob: $e');
-    // Jangan throw error agar aplikasi tetap bisa berjalan meski iklan gagal dimuat
+    debugPrint('AdMob berhasil diinisialisasi.');
+  } catch (error, stack) {
+    debugPrint('Gagal menginisialisasi AdMob: $error');
+    debugPrintStack(stackTrace: stack);
   }
 }
 
@@ -52,16 +65,23 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
     _loadThemePreference();
   }
 
-  // 3. Muat preferensi tema dari penyimpanan lokal
+  /// Memuat preferensi tema dari penyimpanan lokal.
   Future<void> _loadThemePreference() async {
-    final prefs = await SharedPreferences.getInstance();
-    final isDark = prefs.getBool('isDarkMode') ?? false;
-    setState(() {
-      _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
-    });
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final isDark = prefs.getBool('isDarkMode') ?? false;
+
+      if (!mounted) return;
+
+      setState(() {
+        _themeMode = isDark ? ThemeMode.dark : ThemeMode.light;
+      });
+    } catch (error) {
+      debugPrint('Gagal memuat preferensi tema: $error');
+    }
   }
 
-  // 4. Simpan preferensi tema saat diubah
+  /// Mengubah dan menyimpan tema aplikasi.
   Future<void> _toggleTheme() async {
     final newThemeMode = _themeMode == ThemeMode.dark
         ? ThemeMode.light
@@ -71,14 +91,19 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
       _themeMode = newThemeMode;
     });
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('isDarkMode', newThemeMode == ThemeMode.dark);
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(
+        'isDarkMode',
+        newThemeMode == ThemeMode.dark,
+      );
+    } catch (error) {
+      debugPrint('Gagal menyimpan preferensi tema: $error');
+    }
   }
 
   @override
   void dispose() {
-    // Catatan: Biasanya AdMob tidak perlu di-dispose secara manual jika berupa singleton global,
-    // tapi jika kelas AdMobService Anda memiliki logika cleanup khusus, ini bisa dipertahankan.
     AdMobService.dispose();
     super.dispose();
   }
@@ -89,22 +114,29 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
       title: 'Nur Qalbu',
       debugShowCheckedModeBanner: false,
 
-      // 5. Tambahkan konfigurasi lokalisasi agar widget bawaan Flutter (dialog, date picker) ikut berbahasa Indonesia
+      // Bahasa aplikasi.
       locale: const Locale('id', 'ID'),
+
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+
       supportedLocales: const [
         Locale('id', 'ID'),
-        Locale('en', 'US'), // Fallback ke Inggris jika perlu
+        Locale('en', 'US'),
       ],
 
+      // Tema aplikasi.
       theme: AppTheme.lightTheme,
       darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
-      home: MainShell(onToggleTheme: _toggleTheme),
+
+      // Halaman utama.
+      home: MainShell(
+        onToggleTheme: _toggleTheme,
+      ),
     );
   }
 }
