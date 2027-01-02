@@ -1,4 +1,3 @@
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
@@ -21,27 +20,25 @@ class NotificationService {
   /// Detail notifikasi Android.
   static const AndroidNotificationDetails androidDetails =
       AndroidNotificationDetails(
-    _channelId,
-    _channelName,
-    channelDescription: _channelDescription,
-    importance: Importance.max,
-    priority: Priority.high,
-    showWhen: true,
-    enableVibration: true,
-    playSound: true,
-  );
+        _channelId,
+        _channelName,
+        channelDescription: _channelDescription,
+        importance: Importance.max,
+        priority: Priority.high,
+        showWhen: true,
+        enableVibration: true,
+        playSound: true,
+      );
 
   /// Detail notifikasi iOS.
-  static const DarwinNotificationDetails iosDetails =
-      DarwinNotificationDetails(
+  static const DarwinNotificationDetails iosDetails = DarwinNotificationDetails(
     presentAlert: true,
     presentBadge: true,
     presentSound: true,
   );
 
   /// Detail notifikasi semua platform.
-  static const NotificationDetails notificationDetails =
-      NotificationDetails(
+  static const NotificationDetails notificationDetails = NotificationDetails(
     android: androidDetails,
     iOS: iosDetails,
   );
@@ -56,9 +53,7 @@ class NotificationService {
     // Zona waktu Indonesia bagian barat.
     tz.setLocalLocation(tz.getLocation('Asia/Jakarta'));
 
-    const androidInit = AndroidInitializationSettings(
-      '@mipmap/ic_launcher',
-    );
+    const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
 
     const iosInit = DarwinInitializationSettings(
       requestAlertPermission: false,
@@ -76,20 +71,18 @@ class NotificationService {
     // Meminta izin notifikasi Android 13+.
     final androidPlugin = _plugin
         .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>();
+          AndroidFlutterLocalNotificationsPlugin
+        >();
 
     await androidPlugin?.requestNotificationsPermission();
 
     // Meminta izin notifikasi iOS.
     final iosPlugin = _plugin
         .resolvePlatformSpecificImplementation<
-            IOSFlutterLocalNotificationsPlugin>();
+          IOSFlutterLocalNotificationsPlugin
+        >();
 
-    await iosPlugin?.requestPermissions(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
+    await iosPlugin?.requestPermissions(alert: true, badge: true, sound: true);
 
     _initialized = true;
   }
@@ -141,30 +134,20 @@ class NotificationService {
       body,
       scheduled,
       notificationDetails,
-      androidScheduleMode:
-          AndroidScheduleMode.inexactAllowWhileIdle,
+      androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
       matchDateTimeComponents: DateTimeComponents.time,
     );
   }
 
   /// Tampilkan notifikasi langsung.
-  Future<void> showNotification(
-    int id,
-    String title,
-    String body,
-  ) async {
+  Future<void> showNotification(int id, String title, String body) async {
     await _ensureInitialized();
 
     if (id < 0) {
       throw ArgumentError('ID notifikasi tidak boleh negatif.');
     }
 
-    await _plugin.show(
-      id,
-      title,
-      body,
-      notificationDetails,
-    );
+    await _plugin.show(id, title, body, notificationDetails);
   }
 
   /// Batalkan satu notifikasi.
@@ -180,8 +163,7 @@ class NotificationService {
   }
 
   /// Ambil daftar notifikasi yang masih terjadwal.
-  Future<List<PendingNotificationRequest>>
-      getPendingNotifications() async {
+  Future<List<PendingNotificationRequest>> getPendingNotifications() async {
     await _ensureInitialized();
     return _plugin.pendingNotificationRequests();
   }

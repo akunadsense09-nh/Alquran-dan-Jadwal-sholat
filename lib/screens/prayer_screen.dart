@@ -1,4 +1,3 @@
-
 import 'dart:async';
 
 import 'package:adhan/adhan.dart';
@@ -88,13 +87,10 @@ class _PrayerScreenState extends State<PrayerScreen> {
     setState(() => _loadingGps = true);
 
     try {
-      final serviceEnabled =
-          await Geolocator.isLocationServiceEnabled();
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
 
       if (!serviceEnabled) {
-        _showMessage(
-          'Layanan GPS mati. Menggunakan lokasi tersimpan.',
-        );
+        _showMessage('Layanan GPS mati. Menggunakan lokasi tersimpan.');
         return;
       }
 
@@ -121,9 +117,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
           accuracy: LocationAccuracy.medium,
           timeLimit: Duration(seconds: 20),
         ),
-      ).timeout(
-        const Duration(seconds: 25),
-      );
+      ).timeout(const Duration(seconds: 25));
 
       String cityName =
           '${position.latitude.toStringAsFixed(3)}, '
@@ -137,14 +131,13 @@ class _PrayerScreenState extends State<PrayerScreen> {
         final marks = await placemarkFromCoordinates(
           position.latitude,
           position.longitude,
-        ).timeout(
-          const Duration(seconds: 10),
-        );
+        ).timeout(const Duration(seconds: 10));
 
         if (marks.isNotEmpty) {
           final place = marks.first;
 
-          cityName = place.locality ??
+          cityName =
+              place.locality ??
               place.subAdministrativeArea ??
               place.administrativeArea ??
               cityName;
@@ -169,15 +162,11 @@ class _PrayerScreenState extends State<PrayerScreen> {
         backgroundColor: AppTheme.emerald,
       );
     } on TimeoutException {
-      _showMessage(
-        'GPS terlalu lama merespons. Coba kembali.',
-      );
+      _showMessage('GPS terlalu lama merespons. Coba kembali.');
     } catch (e) {
       debugPrint('GPS error: $e');
 
-      _showMessage(
-        'Gagal mengambil lokasi. Lokasi tersimpan tetap digunakan.',
-      );
+      _showMessage('Gagal mengambil lokasi. Lokasi tersimpan tetap digunakan.');
     } finally {
       if (mounted) {
         setState(() => _loadingGps = false);
@@ -189,10 +178,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
   // SNACKBAR
   // ==========================================
 
-  void _showMessage(
-    String message, {
-    Color? backgroundColor,
-  }) {
+  void _showMessage(String message, {Color? backgroundColor}) {
     if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
@@ -235,31 +221,21 @@ class _PrayerScreenState extends State<PrayerScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Scaffold(
-        body: Center(
-          child: CircularProgressIndicator(),
-        ),
-      );
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
     }
 
     final times = _times;
 
     if (times == null) {
       return Scaffold(
-        appBar: AppBar(
-          title: const Text('Jadwal Sholat'),
-        ),
+        appBar: AppBar(title: const Text('Jadwal Sholat')),
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Icon(
-                  Icons.schedule,
-                  size: 56,
-                  color: Colors.grey,
-                ),
+                const Icon(Icons.schedule, size: 56, color: Colors.grey),
                 const SizedBox(height: 16),
                 const Text(
                   'Jadwal sholat belum tersedia.',
@@ -338,9 +314,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                 ? const SizedBox(
                     width: 20,
                     height: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                    ),
+                    child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.my_location_outlined),
           ),
@@ -369,18 +343,13 @@ class _PrayerScreenState extends State<PrayerScreen> {
 
                 child: Row(
                   children: [
-                    const Icon(
-                      Icons.place,
-                      color: AppTheme.emerald,
-                      size: 32,
-                    ),
+                    const Icon(Icons.place, color: AppTheme.emerald, size: 32),
 
                     const SizedBox(width: 16),
 
                     Expanded(
                       child: Column(
-                        crossAxisAlignment:
-                            CrossAxisAlignment.start,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             _city,
@@ -395,10 +364,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                           const Text(
                             'Kemenag RI '
                             '(Subuh 20° • Isya 18°)',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: Colors.grey,
-                            ),
+                            style: TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                         ],
                       ),
@@ -406,19 +372,14 @@ class _PrayerScreenState extends State<PrayerScreen> {
 
                     Column(
                       children: [
-                        const Text(
-                          'Hanafi',
-                          style: TextStyle(fontSize: 12),
-                        ),
+                        const Text('Hanafi', style: TextStyle(fontSize: 12)),
 
                         Switch(
                           value: _hanafi,
 
                           onChanged: (value) async {
                             try {
-                              await PrefsService.setHanafiMadhab(
-                                value,
-                              );
+                              await PrefsService.setHanafiMadhab(value);
 
                               if (!mounted) return;
 
@@ -428,9 +389,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
 
                               await _loadSaved();
                             } catch (e) {
-                              _showMessage(
-                                'Gagal mengubah mazhab: $e',
-                              );
+                              _showMessage('Gagal mengubah mazhab: $e');
                             }
                           },
 
@@ -448,7 +407,6 @@ class _PrayerScreenState extends State<PrayerScreen> {
             // ==========================================
             // DAFTAR JADWAL SHOLAT
             // ==========================================
-
             Card(
               elevation: 2,
 
@@ -457,17 +415,14 @@ class _PrayerScreenState extends State<PrayerScreen> {
                   final index = entry.key;
                   final row = entry.value;
 
-                  final isNext = row.highlight &&
-                      row.name == nextPrayer;
+                  final isNext = row.highlight && row.name == nextPrayer;
 
                   return Column(
                     children: [
                       ListTile(
                         leading: Icon(
                           row.icon,
-                          color: isNext
-                              ? AppTheme.emerald
-                              : Colors.grey,
+                          color: isNext ? AppTheme.emerald : Colors.grey,
                           size: 28,
                         ),
 
@@ -477,9 +432,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
                             fontWeight: isNext
                                 ? FontWeight.bold
                                 : FontWeight.w600,
-                            color: isNext
-                                ? AppTheme.emerald
-                                : null,
+                            color: isNext ? AppTheme.emerald : null,
                           ),
                         ),
 
@@ -490,31 +443,23 @@ class _PrayerScreenState extends State<PrayerScreen> {
                             fontWeight: isNext
                                 ? FontWeight.bold
                                 : FontWeight.w600,
-                            color: isNext
-                                ? AppTheme.emerald
-                                : null,
+                            color: isNext ? AppTheme.emerald : null,
                           ),
                         ),
 
                         tileColor: isNext
-                            ? AppTheme.emerald.withValues(
-                                alpha: 0.08,
-                              )
+                            ? AppTheme.emerald.withValues(alpha: 0.08)
                             : null,
 
                         shape: isNext
                             ? RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(8),
+                                borderRadius: BorderRadius.circular(8),
                               )
                             : null,
                       ),
 
                       if (index < rows.length - 1)
-                        const Divider(
-                          height: 1,
-                          indent: 72,
-                        ),
+                        const Divider(height: 1, indent: 72),
                     ],
                   );
                 }).toList(),
@@ -526,7 +471,6 @@ class _PrayerScreenState extends State<PrayerScreen> {
             // ==========================================
             // INFORMASI SHOLAT BERIKUTNYA
             // ==========================================
-
             Center(
               child: Text(
                 'Waktu sholat berikutnya: $nextPrayer',
@@ -542,10 +486,7 @@ class _PrayerScreenState extends State<PrayerScreen> {
             Center(
               child: Text(
                 'Metode perhitungan: Kemenag RI',
-                style: TextStyle(
-                  color: Colors.grey.shade500,
-                  fontSize: 11,
-                ),
+                style: TextStyle(color: Colors.grey.shade500, fontSize: 11),
               ),
             ),
           ],

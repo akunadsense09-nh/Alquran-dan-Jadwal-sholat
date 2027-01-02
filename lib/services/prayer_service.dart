@@ -1,4 +1,3 @@
-
 import 'package:adhan/adhan.dart';
 
 /// Model utama jadwal sholat Nur Qalbu.
@@ -47,10 +46,7 @@ class PrayerService {
 
     final targetDate = date ?? DateTime.now();
 
-    final coordinates = Coordinates(
-      latitude,
-      longitude,
-    );
+    final coordinates = Coordinates(latitude, longitude);
 
     final params = CalculationMethod.karachi.getParameters();
 
@@ -59,16 +55,11 @@ class PrayerService {
     params.ishaAngle = 18.0;
     params.madhab = madhab;
 
-    params.highLatitudeRule =
-        HighLatitudeRule.middle_of_the_night;
+    params.highLatitudeRule = HighLatitudeRule.middle_of_the_night;
 
     final dateComponents = DateComponents.from(targetDate);
 
-    final rawTimes = PrayerTimes(
-      coordinates,
-      dateComponents,
-      params,
-    );
+    final rawTimes = PrayerTimes(coordinates, dateComponents, params);
 
     final fajr = _roundUpToNextMinute(rawTimes.fajr);
 
@@ -79,9 +70,7 @@ class PrayerService {
       asr: _roundUpToNextMinute(rawTimes.asr),
       maghrib: _roundUpToNextMinute(rawTimes.maghrib),
       isha: _roundUpToNextMinute(rawTimes.isha),
-      imsak: fajr.subtract(
-        Duration(minutes: imsakOffsetMinutes),
-      ),
+      imsak: fajr.subtract(Duration(minutes: imsakOffsetMinutes)),
     );
   }
 
@@ -96,9 +85,7 @@ class PrayerService {
     );
 
     if (time.isAfter(rounded)) {
-      return rounded.add(
-        const Duration(minutes: 1),
-      );
+      return rounded.add(const Duration(minutes: 1));
     }
 
     return rounded;

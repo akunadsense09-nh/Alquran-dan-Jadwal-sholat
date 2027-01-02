@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:ui' as ui;
 
@@ -17,10 +16,7 @@ import 'quran_reader_screen.dart';
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int> onNavigate;
 
-  const HomeScreen({
-    super.key,
-    required this.onNavigate,
-  });
+  const HomeScreen({super.key, required this.onNavigate});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -64,9 +60,7 @@ class _HomeScreenState extends State<HomeScreen> {
     try {
       // Tunggu sampai AdMob siap.
       for (var i = 0; i < 15 && !AdMobService.ready; i++) {
-        await Future<void>.delayed(
-          const Duration(milliseconds: 500),
-        );
+        await Future<void>.delayed(const Duration(milliseconds: 500));
 
         if (!mounted) return;
       }
@@ -101,9 +95,7 @@ class _HomeScreenState extends State<HomeScreen> {
       final hanafi = await PrefsService.hanafi();
       final lastRead = await PrefsService.lastRead();
 
-      final hijri = HijriService.getToday(
-        correctionDays: correction,
-      );
+      final hijri = HijriService.getToday(correctionDays: correction);
 
       final times = PrayerService.calculate(
         lat: loc.lat,
@@ -117,8 +109,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _city = loc.city;
         _lastRead = lastRead;
 
-        _hijriText =
-            '${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear} H';
+        _hijriText = '${hijri.hDay} ${hijri.longMonthName} ${hijri.hYear} H';
 
         _prayerTimes = times;
         _loading = false;
@@ -176,17 +167,11 @@ class _HomeScreenState extends State<HomeScreen> {
       difference = Duration.zero;
     }
 
-    final hours = difference.inHours
-        .toString()
-        .padLeft(2, '0');
+    final hours = difference.inHours.toString().padLeft(2, '0');
 
-    final minutes = (difference.inMinutes % 60)
-        .toString()
-        .padLeft(2, '0');
+    final minutes = (difference.inMinutes % 60).toString().padLeft(2, '0');
 
-    final seconds = (difference.inSeconds % 60)
-        .toString()
-        .padLeft(2, '0');
+    final seconds = (difference.inSeconds % 60).toString().padLeft(2, '0');
 
     setState(() {
       _nextPrayerName = prayerName;
@@ -237,16 +222,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final masehi = DateFormat(
-      'EEEE, d MMMM y',
-      'id_ID',
-    ).format(DateTime.now());
+    final masehi = DateFormat('EEEE, d MMMM y', 'id_ID').format(DateTime.now());
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Nur Qalbu'),
-        centerTitle: true,
-      ),
+      appBar: AppBar(title: const Text('Nur Qalbu'), centerTitle: true),
 
       body: RefreshIndicator(
         onRefresh: _loadData,
@@ -274,9 +253,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   width: _bannerAd!.size.width.toDouble(),
                   height: _bannerAd!.size.height.toDouble(),
 
-                  child: AdWidget(
-                    ad: _bannerAd!,
-                  ),
+                  child: AdWidget(ad: _bannerAd!),
                 ),
               ),
             ],
@@ -298,10 +275,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
       decoration: BoxDecoration(
         gradient: const LinearGradient(
-          colors: [
-            AppTheme.darkGreen,
-            AppTheme.green,
-          ],
+          colors: [AppTheme.darkGreen, AppTheme.green],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
@@ -323,21 +297,14 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.location_on,
-                color: Colors.white70,
-                size: 16,
-              ),
+              const Icon(Icons.location_on, color: Colors.white70, size: 16),
 
               const SizedBox(width: 4),
 
               Expanded(
                 child: Text(
                   _city,
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 13,
-                  ),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -374,9 +341,7 @@ class _HomeScreenState extends State<HomeScreen> {
               fontSize: 36,
               fontWeight: FontWeight.bold,
               letterSpacing: 1.5,
-              fontFeatures: [
-                ui.FontFeature.tabularFigures(),
-              ],
+              fontFeatures: [ui.FontFeature.tabularFigures()],
             ),
           ),
 
@@ -403,15 +368,10 @@ class _HomeScreenState extends State<HomeScreen> {
     return Card(
       elevation: 1,
 
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
 
       child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 16,
-          vertical: 8,
-        ),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
 
         leading: Container(
           padding: const EdgeInsets.all(8),
@@ -421,17 +381,12 @@ class _HomeScreenState extends State<HomeScreen> {
             borderRadius: BorderRadius.circular(12),
           ),
 
-          child: const Icon(
-            Icons.bookmark,
-            color: AppTheme.green,
-          ),
+          child: const Icon(Icons.bookmark, color: AppTheme.green),
         ),
 
         title: const Text(
           'Terakhir Dibaca',
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(fontWeight: FontWeight.w600),
         ),
 
         subtitle: Text(
@@ -439,15 +394,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ? 'Surat ${_lastRead!.surah}, Ayat ${_lastRead!.ayah}'
               : 'Belum ada penanda ayat',
 
-          style: const TextStyle(
-            color: Colors.grey,
-          ),
+          style: const TextStyle(color: Colors.grey),
         ),
 
-        trailing: const Icon(
-          Icons.chevron_right,
-          color: Colors.grey,
-        ),
+        trailing: const Icon(Icons.chevron_right, color: Colors.grey),
 
         onTap: () {
           final lastRead = _lastRead;
@@ -537,31 +487,23 @@ class _QuickButton extends StatelessWidget {
       borderRadius: BorderRadius.circular(16),
 
       child: Ink(
-        padding: const EdgeInsets.symmetric(
-          vertical: 16,
-          horizontal: 8,
-        ),
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
 
         decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color ??
+          color:
+              Theme.of(context).cardTheme.color ??
               Theme.of(context).colorScheme.surface,
 
           borderRadius: BorderRadius.circular(16),
 
-          border: Border.all(
-            color: AppTheme.green.withValues(alpha: 0.2),
-          ),
+          border: Border.all(color: AppTheme.green.withValues(alpha: 0.2)),
         ),
 
         child: Column(
           mainAxisSize: MainAxisSize.min,
 
           children: [
-            Icon(
-              icon,
-              color: AppTheme.green,
-              size: 28,
-            ),
+            Icon(icon, color: AppTheme.green, size: 28),
 
             const SizedBox(height: 8),
 
