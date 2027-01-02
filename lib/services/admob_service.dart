@@ -7,24 +7,20 @@ class AdMobService {
   static DateTime? _lastInterstitialShown;
   static bool _isInitialized = false;
 
-  /// Inisialisasi AdMob. Pastikan hanya dipanggil sekali di main.dart.
   static Future<void> initialize() async {
     if (_isInitialized) return;
-    
     await MobileAds.instance.initialize();
     _isInitialized = true;
-    
     loadInterstitial();
   }
 
-  /// Membuat Banner Ad. 
-  /// PENTING: Panggil `bannerAd.dispose()` di dalam `dispose()` Widget Anda.
   static BannerAd createBannerAd() {
     return BannerAd(
       adUnitId: AppConstants.bannerAdUnitId,
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
+        // PERBAIKAN: gunakan block body { }, bukan => if (...)
         onAdLoaded: (ad) {
           if (kDebugMode) print('Banner Ad loaded.');
         },
@@ -32,13 +28,16 @@ class AdMobService {
           if (kDebugMode) print('Banner Ad failed to load: $error');
           ad.dispose();
         },
-        onAdOpened: (ad) => if (kDebugMode) print('Banner Ad opened.'),
-        onAdClosed: (ad) => if (kDebugMode) print('Banner Ad closed.'),
+        onAdOpened: (ad) {
+          if (kDebugMode) print('Banner Ad opened.');
+        },
+        onAdClosed: (ad) {
+          if (kDebugMode) print('Banner Ad closed.');
+        },
       ),
     )..load();
   }
 
-  /// Memuat Interstitial Ad
   static void loadInterstitial() {
     InterstitialAd.load(
       adUnitId: AppConstants.interstitialAdUnitId,
@@ -47,8 +46,6 @@ class AdMobService {
         onAdLoaded: (ad) {
           if (kDebugMode) print('Interstitial Ad loaded.');
           _interstitialAd = ad;
-          
-          // SANGAT PENTING: Handle lifecycle iklan full-screen
           ad.fullScreenContentCallback = FullScreenContentCallback(
             onAdShowedFullScreenContent: (ad) {
               if (kDebugMode) print('Interstitial ad showed.');
@@ -57,13 +54,13 @@ class AdMobService {
               if (kDebugMode) print('Interstitial failed to show: $error');
               ad.dispose();
               _interstitialAd = null;
-              loadInterstitial(); // Coba muat ulang jika gagal tampil
+              loadInterstitial();
             },
             onAdDismissedFullScreenContent: (ad) {
               if (kDebugMode) print('Interstitial dismissed.');
-              ad.dispose(); // Wajib dispose untuk mencegah memory leak
+              ad.dispose();
               _interstitialAd = null;
-              loadInterstitial(); // Muat iklan berikutnya
+              loadInterstitial();
             },
           );
         },
@@ -75,22 +72,15 @@ class AdMobService {
     );
   }
 
-  /// Menampilkan Interstitial Ad jika sudah lewat 3 menit
   static Future<void> showInterstitialIfAllowed() async {
     final now = DateTime.now();
-    
-    // Cek batas waktu (3 menit)
     if (_lastInterstitialShown != null &&
         now.difference(_lastInterstitialShown!) < const Duration(minutes: 3)) {
       return;
     }
-
     if (_interstitialAd != null) {
       _lastInterstitialShown = now;
       await _interstitialAd!.show();
-      
-      // Jangan set _interstitialAd = null di sini.
-      // Biarkan fullScreenContentCallback yang menanganinya saat iklan ditutup.
     }
   }
 }
