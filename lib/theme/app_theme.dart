@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 
 class AppTheme {
@@ -7,6 +8,7 @@ class AppTheme {
   // WARNA UTAMA NUR QALBU
   // ==========================================
 
+  static const Color green = Color(0xFF087F5B);
   static const Color emerald = Color(0xFF1B5E20);
   static const Color goldAccent = Color(0xFFC9A227);
 
@@ -46,7 +48,9 @@ class AppTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
-        iconTheme: IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(
+          color: Colors.white,
+        ),
         titleTextStyle: TextStyle(
           color: Colors.white,
           fontSize: 20,
@@ -57,8 +61,13 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: surfaceLight,
         elevation: 2,
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        margin: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 6,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
@@ -66,7 +75,10 @@ class AppTheme {
           backgroundColor: primaryGreen,
           foregroundColor: Colors.white,
           elevation: 1,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 14,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -76,8 +88,13 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: primaryGreen,
-          side: const BorderSide(color: primaryGreen),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          side: const BorderSide(
+            color: primaryGreen,
+          ),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 12,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -85,10 +102,13 @@ class AppTheme {
       ),
 
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: primaryGreen),
+        style: TextButton.styleFrom(
+          foregroundColor: primaryGreen,
+        ),
       ),
 
-      floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      floatingActionButtonTheme:
+          const FloatingActionButtonThemeData(
         backgroundColor: goldAccent,
         foregroundColor: Colors.white,
       ),
@@ -115,19 +135,27 @@ class AppTheme {
         ),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+          borderSide: const BorderSide(
+            color: Color(0xFFE0E0E0),
+          ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: Color(0xFFE0E0E0)),
+          borderSide: const BorderSide(
+            color: Color(0xFFE0E0E0),
+          ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: primaryGreen, width: 1.5),
+          borderSide: const BorderSide(
+            color: primaryGreen,
+            width: 1.5,
+          ),
         ),
       ),
 
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      bottomNavigationBarTheme:
+          const BottomNavigationBarThemeData(
         selectedItemColor: primaryGreen,
         unselectedItemColor: Colors.grey,
         type: BottomNavigationBarType.fixed,
@@ -136,7 +164,9 @@ class AppTheme {
 
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
       ),
     );
   }
@@ -171,15 +201,23 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: const Color(0xFF1B2921),
         elevation: 2,
-        margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        margin: const EdgeInsets.symmetric(
+          horizontal: 8,
+          vertical: 6,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
       ),
 
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           backgroundColor: emerald,
           foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+          padding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 14,
+          ),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
@@ -192,9 +230,13 @@ class AppTheme {
         inactiveTrackColor: Colors.white24,
       ),
 
-      dividerTheme: const DividerThemeData(color: Colors.white12, thickness: 1),
+      dividerTheme: const DividerThemeData(
+        color: Colors.white12,
+        thickness: 1,
+      ),
 
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
+      bottomNavigationBarTheme:
+          const BottomNavigationBarThemeData(
         selectedItemColor: Color(0xFF66BB6A),
         unselectedItemColor: Colors.white54,
         type: BottomNavigationBarType.fixed,
