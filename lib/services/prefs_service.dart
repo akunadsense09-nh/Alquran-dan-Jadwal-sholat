@@ -19,13 +19,14 @@ class PrefsService {
   }
 
   static SharedPreferences get _prefs {
-    if (_instance == null) {
+    final i = _instance;
+    if (i == null) {
       throw StateError(
         'PrefsService belum diinisialisasi. '
         'Panggil PrefsService.initialize() di main().',
       );
     }
-    return _instance!;
+    return i;
   }
 
   static Future<({double lat, double lng, String city})> getLocation() async {
@@ -54,8 +55,8 @@ class PrefsService {
   static Future<void> setArabicFontSize(double size) async =>
       await _prefs.setDouble(_kArabicSize, size.clamp(16.0, 72.0));
 
+  // >>> BARIS YANG DIPERBAIKI: "15." menjadi "15.0" <<<
   static Future<double> getTranslationFontSize() async =>
-      // PERBAIKAN: sebelumnya tertulis "15." (titik menggantung) -> ganti "15.0"
       _prefs.getDouble(_kTransSize) ?? 15.0;
 
   static Future<void> setTranslationFontSize(double size) async =>
