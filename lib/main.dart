@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart'; // 1. Tambahkan ini
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
-import 'package:shared_preferences/shared_preferences.dart'; // 2. Tambahkan ini untuk simpan tema
+import 'package:shared_preferences/shared_preferences.dart';
 import 'screens/main_shell.dart';
 import 'theme/app_theme.dart';
 import 'services/admob_service.dart';
@@ -11,7 +11,7 @@ import 'services/admob_service.dart';
 Future<void> main() async {
   // Pastikan binding diinisialisasi sebelum pemanggilan async
   WidgetsFlutterBinding.ensureInitialized();
-  
+
   try {
     await initializeDateFormatting('id_ID', null);
     Intl.defaultLocale = 'id_ID';
@@ -22,7 +22,7 @@ Future<void> main() async {
 
   // Inisialisasi layanan dengan penanganan error yang aman
   await _initializeServices();
-  
+
   runApp(const NurQalbuApp());
 }
 
@@ -63,14 +63,13 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
 
   // 4. Simpan preferensi tema saat diubah
   Future<void> _toggleTheme() async {
-    final newThemeMode = _themeMode == ThemeMode.dark 
-        ? ThemeMode.light 
-        : ThemeMode.dark;
-        
+    final newThemeMode =
+        _themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark;
+
     setState(() {
       _themeMode = newThemeMode;
     });
-    
+
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isDarkMode', newThemeMode == ThemeMode.dark);
   }
@@ -88,7 +87,7 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
     return MaterialApp(
       title: 'Nur Qalbu',
       debugShowCheckedModeBanner: false,
-      
+
       // 5. Tambahkan konfigurasi lokalisasi agar widget bawaan Flutter (dialog, date picker) ikut berbahasa Indonesia
       locale: const Locale('id', 'ID'),
       localizationsDelegates: const [
@@ -100,9 +99,9 @@ class _NurQalbuAppState extends State<NurQalbuApp> {
         Locale('id', 'ID'),
         Locale('en', 'US'), // Fallback ke Inggris jika perlu
       ],
-      
-      theme: AppTheme.lightTheme, 
-      darkTheme: AppTheme.darkTheme, 
+
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
       themeMode: _themeMode,
       home: MainShell(onToggleTheme: _toggleTheme),
     );
