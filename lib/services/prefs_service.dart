@@ -12,19 +12,17 @@ class PrefsService {
   static const _kLastAyah = 'last_ayah';
   static const _kMadhabHanafi = 'madhab_hanafi';
 
-  // PERBAIKAN 1: Simpan instance agar tidak membaca disk berulang kali
   static SharedPreferences? _instance;
 
-  /// PENTING: Panggil method ini sekali di main() sebelum runApp()
   static Future<void> initialize() async {
     _instance ??= await SharedPreferences.getInstance();
   }
 
-  // Helper untuk mendapatkan instance yang sudah terinisialisasi
   static SharedPreferences get _prefs {
     if (_instance == null) {
       throw StateError(
-        'PrefsService belum diinisialisasi. Panggil PrefsService.initialize() di main().',
+        'PrefsService belum diinisialisasi. '
+        'Panggil PrefsService.initialize() di main().',
       );
     }
     return _instance!;
@@ -39,7 +37,6 @@ class PrefsService {
   }
 
   static Future<void> setLocation(double lat, double lng, String city) async {
-    // Gunakan setString, setDouble secara berurutan (shared_preferences sudah menangani ini dengan baik)
     await _prefs.setDouble(_kLat, lat);
     await _prefs.setDouble(_kLng, lng);
     await _prefs.setString(_kCity, city);
@@ -49,17 +46,17 @@ class PrefsService {
       _prefs.getInt(_kHijriCorr) ?? 0;
 
   static Future<void> setHijriCorrection(int value) async =>
-      await _prefs.setInt(_kHijriCorr, value.clamp(-2, 2)); // Dinaikkan ke -2..2 untuk antisipasi perbedaan hisab 2 hari
+      await _prefs.setInt(_kHijriCorr, value.clamp(-2, 2));
 
   static Future<double> getArabicFontSize() async =>
       _prefs.getDouble(_kArabicSize) ?? 28.0;
 
   static Future<void> setArabicFontSize(double size) async =>
-      // PERBAIKAN 2: Batasi ukuran font agar UI tidak crash atau menjadi tidak terbaca
       await _prefs.setDouble(_kArabicSize, size.clamp(16.0, 72.0));
 
   static Future<double> getTranslationFontSize() async =>
-      _prefs.getDouble(_kTransSize) ?? 15.
+      // PERBAIKAN: sebelumnya tertulis "15." (titik menggantung) -> ganti "15.0"
+      _prefs.getDouble(_kTransSize) ?? 15.0;
 
   static Future<void> setTranslationFontSize(double size) async =>
       await _prefs.setDouble(_kTransSize, size.clamp(10.0, 36.0));
@@ -76,7 +73,6 @@ class PrefsService {
     await _prefs.setInt(_kLastAyah, ayah);
   }
 
-  // PERBAIKAN 3: Tambahkan method untuk mereset progress bacaan (misal: user ingin mulai dari awal)
   static Future<void> clearLastRead() async {
     await _prefs.remove(_kLastSurah);
     await _prefs.remove(_kLastAyah);
@@ -88,7 +84,6 @@ class PrefsService {
   static Future<void> setHanafiMadhab(bool value) async =>
       await _prefs.setBool(_kMadhabHanafi, value);
 
-  // PERBAIKAN 4: Tambahkan fitur reset semua pengaturan (berguna untuk tombol "Reset Aplikasi" di halaman Pengaturan)
   static Future<void> resetAllSettings() async {
     await _prefs.clear();
   }
